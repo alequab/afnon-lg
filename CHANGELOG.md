@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- The day in detail, one prayer at a time: turning to another prayer no longer swings the whole page, words and all,
+  by 24° (as in Afnon). The old page fades where it is (its words first), the new ring sweeps in along time from the
+  page's start (from its end when going back), each mark's name comes as the sweep reaches its tick, and the middle
+  and the table of windows fade in with a small rise, row after row. Nothing that is read ever tilts; the tabs change
+  at once.
+
 ## [1.4.2] - 2026-12-09
 
 From Afnon's `day-times` branch (alequab's fork: 0e48c6b, ef3e658, 19ee762, a8ed3a8, dc93789, 0a4ec8a).

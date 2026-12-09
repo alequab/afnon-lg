@@ -1951,7 +1951,7 @@
   Win.prototype.has = function (x) { return x >= this.a && x < this.b; };
 
   var dt = screens.daytimes = {
-    look: 0, focus: -1, page: -1, nowPage: 0, lastMinute: -1, m: null, turnAngle: 0, turnAlpha: 1, anim: 0,
+    look: 0, focus: -1, page: -1, nowPage: 0, lastMinute: -1, m: null, tr: null, anim: 0,
     build: buildDayTimes,
     show: function () {
       blur();
@@ -2181,19 +2181,23 @@
     }
   }
 
-  /** The one prayer at a time look turns in: 260 ms, a small swing and a fade, as in Afnon. */
+  /*
+   * The one prayer at a time look turns to the next page (Afnon swings the whole page, words and all, by 24°; here
+   * nothing that is read ever tilts): the old page fades out (TURN_OUT), the new ring sweeps along time from the
+   * page's start (from its end when going back) (TURN_SWEEP), each mark's name comes as the sweep reaches its tick,
+   * and the middle and the table fade in with a small rise, row after row. The tabs change at once: they show focus.
+   */
+  var TURN_OUT = 120, TURN_WORDS_OUT = 60, TURN_SWEEP = 380, TURN_TEXT_FROM = 110, TURN_TEXT = 230, TURN_ROW_STEP = 35, TURN_END = 560;
   function dtTurn(dir) {
-    var start = Date.now();
+    dt.tr = { from: dt.page - dir, page: dt.page, dir: dir, start: Date.now() };
     cancelAnimationFrame(dt.anim);
     (function frame() {
-      var v = Math.max(0, 1 - (Date.now() - start) / 260);
-      v = v * v;
-      dt.turnAngle = dir * 24 * v;
-      dt.turnAlpha = 1 - v;
       dtDraw();
-      if (v > 0) dt.anim = requestAnimationFrame(frame);
+      if (dt.tr && Date.now() - dt.tr.start < TURN_END) dt.anim = requestAnimationFrame(frame);
+      else { dt.tr = null; dtDraw(); }
     })();
   }
+  function easeOut(x) { x = Math.max(0, Math.min(1, x)); return 1 - (1 - x) * (1 - x) * (1 - x); }
 
   // ---- drawing helpers (Arabic coordinates; English mirrors them)
 
@@ -2755,17 +2759,55 @@
   }
 
   function drawTurn(g, m, placed) {
-    var c = DT_C, p = m.pages[dt.page], CX = 960, BASE = 600, R = 372, RW = 72, D = fDisp();
+    var tr = dt.tr, e = tr ? Date.now() - tr.start : TURN_END;
+    if (tr && tr.page !== dt.page) { tr = null; e = TURN_END; }
+    // The page going out: whole and still, fading under the new ring.
+    if (tr && e < TURN_OUT && tr.from >= 0 && tr.from < m.pages.length && tr.from !== dt.page) {
+      turnPage(g, m, [], tr.from, { alpha: 1 - e / TURN_OUT, words: Math.max(0, 1 - e / TURN_WORDS_OUT), sweep: 1, dir: 1,
+        text: 1, lift: 0, rowsAt: 1e9 });
+    }
+    var text = tr ? easeOut((e - TURN_TEXT_FROM) / TURN_TEXT) : 1;
+    turnPage(g, m, placed, dt.page, {
+      alpha: 1, words: tr ? easeOut((e - TURN_WORDS_OUT + 10) / TURN_TEXT) : 1, sweep: tr ? easeOut(e / TURN_SWEEP) : 1, dir: tr ? tr.dir : 1, text: text, lift: (1 - text) * 14,
+      rowsAt: tr ? e - TURN_TEXT_FROM : 1e9
+    });
+    drawTabs(g, m);
+  }
+
+  /**
+   * One page of the one prayer at a time look. o.sweep (0..1) is how much of the ring is drawn, from the page's start
+   * (o.dir 1) or its end (-1); o.words fades every word (the page going out loses its words first, and the new
+   * page's words wait until they are gone); o.text fades the middle and the table in and o.lift lowers them; o.rowsAt is the ms since the words
+   * began, which brings the table's rows in one after another; o.alpha fades the whole page (the page going out).
+   */
+  function turnPage(g, m, placed, pageIndex, o) {
+    var c = DT_C, p = m.pages[pageIndex], CX = 960, BASE = 600, R = 372, RW = 72, D = fDisp();
     function cv(tt, r) {
       var ph = (tt - p.a) / (p.b - p.a) * Math.PI;
       return [CX + r * Math.cos(ph), BASE - r * Math.sin(ph)];
     }
-    var inNow = dt.page === m.nowPage, pageIndex = dt.page;
+    /** How far along the sweep a time is (0 where it starts, 1 where it ends). */
+    function along(tt) { var f = (tt - p.a) / (p.b - p.a); return o.dir < 0 ? 1 - f : f; }
+    /** A word tied to a place on the ring shows once the sweep has reached it. */
+    function reached(tt) { return o.text >= 1 ? 1 : Math.max(0, Math.min(1, (o.sweep - along(tt)) * 6)); }
+    var inNow = pageIndex === m.nowPage;
     g.save();
-    var px = rtl ? CX : 1920 - CX, ang = (rtl ? dt.turnAngle : -dt.turnAngle) * Math.PI / 180;
-    g.translate(px, BASE); g.rotate(ang); g.translate(-px, -BASE);
-    g.globalAlpha = dt.turnAlpha;
+    g.globalAlpha = o.alpha;
     line(g, CX - R - 90, BASE + 4, CX + R + 90, BASE + 4, c.line, 2, false);
+
+    // ---- the ring, revealed by a wedge from the centre that opens along time
+    g.save();
+    if (o.sweep < 1) {
+      var f0 = o.dir < 0 ? 1 - o.sweep : 0, f1 = o.dir < 0 ? 1 : o.sweep, n = 48;
+      g.beginPath();
+      g.moveTo(X(CX), BASE + 6);
+      for (var s = 0; s <= n; s++) {
+        var ph = Math.PI * (f0 + (f1 - f0) * s / n);
+        g.lineTo(X(CX + 760 * Math.cos(ph)), BASE + 6 - 760 * Math.sin(ph));
+      }
+      g.closePath();
+      g.clip();
+    }
     var gap = (p.b - p.a) / 240;
     p.segs.forEach(function (w) {
       var a = Math.max(w.a, p.a), b = Math.min(w.b, p.b), cur = inNow && w.has(m.now);
@@ -2792,11 +2834,19 @@
       strokeCurve(g, cv, p.soft.a, p.soft.b, r0 - 10, 2, edgeC);
       strokeCurve(g, cv, p.soft.a, p.soft.b, r0 + 10, 2, edgeC);
     }
-    // Each mark crosses the ring; its label sits outside, sliding along the arc when something is in the way.
-    var perDeg = (p.b - p.a) / 180, edge = R + RW / 2, shifts = [0, 4, -4, 8, -8, 12, -12, 18, -18, 24, -24, 32, -32];
-    p.marks.forEach(function (tt, i) {
+    var edge = R + RW / 2;
+    p.marks.forEach(function (tt) {
       var q1 = cv(tt, R - RW / 2), q2 = cv(tt, edge + 18);
       line(g, q1[0], q1[1], q2[0], q2[1], c.ink, 3, false);
+    });
+    if (inNow) nowDot(g, m, cv, R);
+    g.restore();
+
+    // ---- the words: upright always; the marks' names come with their ticks, the rest fades in with a rise
+    // Each mark's label sits outside the ring, sliding along the arc when something is in the way.
+    var perDeg = (p.b - p.a) / 180, shifts = [0, 4, -4, 8, -8, 12, -12, 18, -18, 24, -24, 32, -32];
+    p.marks.forEach(function (tt, i) {
+      var q2 = cv(tt, edge + 18);
       var mn = p.markNames[i], mt = dtTm(m, tt), w = Math.max(tw(g, mn, 28, F_UI5), tw(g, mt, 26, F_UI4));
       var bx = null, first = null, lx = 0, ly = 0, al = 'C', moved = false;
       search:
@@ -2815,6 +2865,7 @@
       }
       if (!bx) bx = first;
       placed.push(bx);
+      g.globalAlpha = o.alpha * o.words * reached(tt);
       if (moved) {
         var ex = Math.max(bx.l + 18, Math.min(bx.r - 18, q2[0])), ey = Math.max(bx.t + 6, Math.min(bx.b - 6, q2[1]));
         var dx = ex - q2[0], dy = ey - q2[1], len = Math.sqrt(dx * dx + dy * dy);
@@ -2826,11 +2877,18 @@
       txt(g, mn, lx, ly + 28, 28, F_UI5, c.ink, al);
       txt(g, mt, lx, ly + 60, 26, F_UI4, c.mist, al);
     });
+    // The page's two ends, under the baseline: each comes when the sweep gets there.
+    g.globalAlpha = o.alpha * o.words * reached(p.a);
     txt(g, pageIndex === 1 ? m.names[1] : p.name, CX + R, BASE + 50, 34, D, c.ink, 'C');
     txt(g, dtTm(m, p.a), CX + R, BASE + 82, 26, F_UI4, c.mist, 'C');
+    g.globalAlpha = o.alpha * o.words * reached(p.b);
     txt(g, p.endName, CX - R, BASE + 50, 34, D, c.mist, 'C');
     txt(g, dtTm(m, p.b), CX - R, BASE + 82, 26, F_UI4, c.mist, 'C');
-    if (inNow) nowDot(g, m, cv, R);
+
+    // The middle
+    g.globalAlpha = o.alpha * o.words * o.text;
+    g.save();
+    g.translate(0, o.lift);
     var next = pageIndex === m.nowPage + 1, room = 2 * (R - RW / 2) - 96, size;
     if (inNow) {
       // The prayer now: its name, then the time its window has left, big, inside the arc.
@@ -2846,21 +2904,31 @@
       txt(g, dtRange(m, p.a, p.b), CX, 522, 32, F_UI4, c.ink, 'C');
       txt(g, pageIndex < m.nowPage ? t.day('passed') : t.in(dtDur(m.now, p.a)), CX, 560, 26, F_UI4, c.mist, 'C');
     }
-    // The period's windows
+    g.restore();
+
+    // The period's windows, one row after another
     var rows = p.segs.map(function (w) {
       return [w.isStrict() ? W_STRICT : w.kind, segName(w), withSource(t.day(w.id + '.why'), w.id),
         dtRange(m, Math.max(w.a, p.a), Math.min(w.b, p.b)), inNow && w.has(m.now), w.id];
     });
     if (p.soft) rows.push([W_SOFT, t.day(p.soft.id), withSource(t.day(p.soft.id + '.why'), p.soft.id), dtRange(m, p.soft.a, p.soft.b), false, p.soft.id]);
     if (p.extra) rows.push([W_FREE, p.extra[0], withSource(p.extra[1], 'lastThird'), p.extra[2], false, 'lastThird']);
+    function rowIn(i) {
+      var v = easeOut((o.rowsAt - TURN_ROW_STEP * i) / TURN_TEXT);
+      g.globalAlpha = o.alpha * o.words * v;
+      g.setTransform(1, 0, 0, 1, 0, (1 - v) * 10);
+    }
     var yy = 716;
     if (rows.length === 1) {
       // One window only: the arc already shows it and its times, so say why and give the hadith itself.
+      rowIn(0);
       txt(g, t.day(p.segs[0].id + '.why'), CX, 744, 28, F_UI4, c.ink, 'C');
+      rowIn(1);
       evidence(g, rows[0][5], CX + 420, 770, 840, 30, true);
       rows = [];
     }
-    rows.forEach(function (r) {
+    rows.forEach(function (r, i) {
+      rowIn(i);
       swatch(g, r[0], 1660, yy + 31, 44, 26);
       txt(g, r[1], 1600, yy + 41, 28, F_UI5, c.ink, 'R');
       // The reason keeps clear of the times: smaller (to the 20px floor), then on two lines.
@@ -2873,7 +2941,11 @@
       yy += 62;
     });
     g.restore();
-    // Tabs, one per prayer: the shown one in gold (it holds the remote), a dot on the current one
+  }
+
+  /** Tabs, one per prayer: the shown one in gold (it holds the remote), a dot on the current one. */
+  function drawTabs(g, m) {
+    var c = DT_C;
     var total = 0, ws = [];
     m.pages.forEach(function (pg, i) {
       ws[i] = 48 + tw(g, pg.tab, 24, F_UI4) + (i === m.nowPage ? 20 : 0);
