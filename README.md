@@ -57,6 +57,9 @@
   (تختار منها ما تريد). يأتي التذكير بعد كل صلاة قبل السحور، مع الحديث في فضل الصيام ووقت انتهاء السحور، ويقول إن وافق
   الصيامُ يومَ الاثنين أو الخميس. ولا تذكير في العيدين وأيام التشريق ورمضان ويوم الشك. وفي الرئيسية زر صغير يعيد
   التذكير حتى الفجر.
+- **تفاصيل اليوم:** من «مواقيت اليوم»، اليوم من الفجر إلى الفجر بثلاثة أشكال (نصف دائرة، وصلاة بصلاة، وشريط اليوم):
+  أوقات النهي الخمسة، ووقتا الاختيار والاضطرار للعصر والعشاء، والضحى، ونصف الليل والثلث الآخر، والوقت الباقي من الوقت
+  الحالي. ولكل وقت دليله من الحديث بنصه ومصدره.
 - **عدّ تنازلي هادئ:** ساعات ودقائق، ولا تظهر الثواني إلا في آخر ربع ساعة. وإن كان أذان الصلاة القادمة متوقفًا كتب
   المحراب «الأذان متوقف».
 - **شاشة خافتة بدل شاشة توقف LG:** الساعة والصلاة القادمة في المحراب على خلفية سوداء، تتنقل كل دقيقة، ومعها الصيام
@@ -151,8 +154,8 @@ Works on LG TVs with webOS 5 or newer, **rooted** with [Homebrew Channel](https:
 | **Today's prayers and the Qibla**, with an adhan bell for each prayer. | **The call to prayer**, over whatever is on; then back to it. |
 | ![Radio card](docs/screenshots/radio-ar.png) | ![Adjust the times](docs/screenshots/settings-ar.png) |
 | **Quran radio,** from its pill: Play, Station, Screen off. | **Adjust the times:** each time minutes earlier or later, to match your mosque. |
-| ![Night mode](docs/screenshots/night-ar.png) | |
-| **Night mode,** here on Friday evening: the Hijri date is already Saturday's, and the strip says Dhuhr again. | |
+| ![Night mode](docs/screenshots/night-ar.png) | ![The day in detail](docs/screenshots/daytimes-ar.png) |
+| **Night mode,** here on Friday evening: the Hijri date is already Saturday's, and the strip says Dhuhr again. | **The day in detail:** the window now and its time left, the forbidden times and the night's marks on a half circle. |
 
 ## Features
 
@@ -174,6 +177,10 @@ Works on LG TVs with webOS 5 or newer, **rooted** with [Homebrew Channel](https:
   Shawwal, and Mondays and Thursdays (pick which). A card after each prayer before the fast's suhoor, with the
   hadith on its virtue and when suhoor ends; it says so when the fast falls on a Monday or Thursday too. None on the
   two Eids, the Days of Tashriq, in Ramadan or on the day of doubt. A chip on Home shows it again until its Fajr.
+- **The day in detail,** from Today's prayers: the day from Fajr to Fajr in three looks (half circle, one prayer at a
+  time, day band) with the five forbidden times, the chosen and necessity times of Asr and Isha, Duha, midnight and the
+  last third, and the time left in the window now. Every window shows the hadith it rests on, word for word, with its
+  source.
 - **A calm countdown:** hours and minutes, with seconds only in the last 15 minutes. When the next prayer's adhan
   is off, the arch says «الأذان متوقف».
 - **A dim screen instead of LG's screensaver:** the clock and the next prayer in the arch on black, moving every
