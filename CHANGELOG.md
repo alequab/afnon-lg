@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.4.3] - 2026-12-09
 
 ### Added
 - Monday's and Thursday's fasting cards have a hadith too, as every other fast does (Afnon has none for them):
@@ -10,6 +10,7 @@
   short cards after it are unchanged. The other six fasts' hadiths were checked again in Shamela: all as given.
 
 ### Changed
+- Settings → What's new has 1.4.3.
 - The day in detail, one prayer at a time: turning to another prayer no longer swings the whole page, words and all,
   by 24° (as in Afnon). The old page fades where it is (its words first), the new ring sweeps in along time from the
   page's start (from its end when going back), each mark's name comes as the sweep reaches its tick, and the middle

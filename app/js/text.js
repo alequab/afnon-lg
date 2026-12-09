@@ -371,6 +371,9 @@
    */
   T.news = function () {
     if (this.ar) return [
+      ['1.4.3',
+        'تذكير صيام الاثنين والخميس بحديثه، كسائر الصيام',
+        'الانتقال بين الصلوات في تفاصيل اليوم أهدأ، ولا يميل النص'],
       ['1.4.2',
         'تفاصيل اليوم: أوقات النهي، ووقتا الاختيار والاضطرار، والضحى والثلث الآخر من الليل',
         'ثلاثة أشكال بزر OK، ولكل وقت دليله من الحديث بنصه'],
@@ -420,6 +423,9 @@
         'هذه الصفحة: ما الجديد في كل إصدار']
     ];
     return [
+      ['1.4.3',
+        "Monday's and Thursday's fasting reminders show their hadith, like the other fasts",
+        'Turning between prayers in the day in detail is calmer, and no text tilts'],
       ['1.4.2',
         'The day in detail: forbidden times, chosen and necessity times, Duha and the last third',
         'Three looks with OK, and every window with its hadith, word for word'],
