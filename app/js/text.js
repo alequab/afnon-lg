@@ -76,7 +76,9 @@
   };
   /**
    * The hadith on the fast's virtue, as Afnon has it (checked word for word in the Shamela library: Humaidi's al-Jam'
-   * bayna al-Sahihayn, Sunan al-Tirmidhi), and its source; English gives the meaning. Null for Monday and Thursday.
+   * bayna al-Sahihayn, Sunan al-Tirmidhi), and its source; English gives the meaning. Monday and Thursday (LG, not in
+   * Afnon; checked in Shamela 2026-12-09): Monday from Sahih Muslim 1162 (Abu Qatada; Turkish ed. 3/167), Thursday
+   * from Sunan al-Tirmidhi 747 (Abu Hurayra; Bashar ed. 2/114, which al-Tirmidhi calls «حسن غريب»).
    */
   T.fastVirtue = function (kind) {
     var ar = this.ar;
@@ -93,11 +95,15 @@
         : '“Fasting the day of Ashura, I hope from Allah, expiates the year before it.”';
       case 5: return ar ? '«من صام رمضان ثم أتبعه ستا من شوال، كان كصيام الدهر»'
         : '“Whoever fasts Ramadan and follows it with six of Shawwal, it is as fasting the whole year.”';
+      case 6: return ar ? '«ذاك يوم ولدت فيه، ويوم بعثت، أو أنزل علي فيه»'
+        : '“That is a day on which I was born, and a day on which I was sent, or revelation came to me.”';
+      case 7: return ar ? '«تعرض الأعمال يوم الاثنين والخميس، فأحب أن يعرض عملي وأنا صائم»'
+        : '“Deeds are presented on Monday and Thursday, and I love that my deeds be presented while I am fasting.”';
       default: return null;
     }
   };
   T.fastSource = function (kind) {
-    if (kind === 0) return this.ar ? 'رواه الترمذي' : 'al-Tirmidhi';
+    if (kind === 0 || kind === 7) return this.ar ? 'رواه الترمذي' : 'al-Tirmidhi';
     if (kind === 1) return this.ar ? 'رواه البخاري' : 'al-Bukhari';
     return this.ar ? 'رواه مسلم' : 'Muslim';
   };

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added
+- Monday's and Thursday's fasting cards have a hadith too, as every other fast does (Afnon has none for them):
+  Monday «ذاك يوم ولدت فيه، ويوم بعثت، أو أنزل علي فيه» (Muslim 1162), Thursday «تعرض الأعمال يوم الاثنين والخميس،
+  فأحب أن يعرض عملي وأنا صائم» (al-Tirmidhi 747, which he calls «حسن غريب»), both matched in the Shamela library.
+  Their card stays the smaller one, and shows the hadith on its first card only, for 20 s like the others; the
+  short cards after it are unchanged. The other six fasts' hadiths were checked again in Shamela: all as given.
+
 ### Changed
 - The day in detail, one prayer at a time: turning to another prayer no longer swings the whole page, words and all,
   by 24° (as in Afnon). The old page fades where it is (its words first), the new ring sweeps in along time from the

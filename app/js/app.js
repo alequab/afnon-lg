@@ -1592,7 +1592,8 @@
   /**
    * A voluntary fast (f: fastUpcoming): its icon, its day among its days as dots, the hadith on its virtue with the
    * source, and the fast's weekday and date with suhoor's end as a pill; at the bottom end like the reminder card,
-   * with Got it. Monday and Thursday are quiet: title and date only, for less time. A fast on a Monday or Thursday
+   * with Got it. Monday and Thursday are quiet (a smaller title and icon, as they come every week), but their first
+   * card has its hadith too, like every other fast (Afnon has none for them). A fast on a Monday or Thursday
    * adds «يوافق يوم الاثنين، فاجمع فيه بين النيتين» and Ibn Baz's words. mode 'short' (the prayers after its first
    * card): no hadith or source, 8 s; 'pinned' (from Home's chip): until Back, 2 minutes at most.
    */
@@ -1623,7 +1624,7 @@
       el('div', 'fboth', words, t.fastBoth(f.weekday));
       if (!short) el('div', 'fbothsrc', words, t.fastBothSource());
     }
-    var virtue = quiet || short ? null : t.fastVirtue(kind);
+    var virtue = short ? null : t.fastVirtue(kind);
     if (virtue) {
       el('div', 'frule', card);
       el('div', 'fquote', card, virtue);
@@ -1642,7 +1643,7 @@
     setHints(home.hints, [t.hintOk(t.apOk()), t.hintBackHome().replace(t.home(), t.dismiss())]);
     clearTimeout(home.cardTimer);
     home.cardTimer = setTimeout(function () { if (home.card === card) dismissReminder(); },
-      mode === 'pinned' ? PINNED_CARD_MS : quiet || short ? QUIET_CARD_MS : FAST_CARD_MS);
+      mode === 'pinned' ? PINNED_CARD_MS : short ? QUIET_CARD_MS : FAST_CARD_MS);
   }
   /**
    * The fast's card, once per prayer before it, when it is due and Home is in front; the first for a fast is the full
