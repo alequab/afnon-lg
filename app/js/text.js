@@ -365,6 +365,9 @@
    */
   T.news = function () {
     if (this.ar) return [
+      ['1.4.2',
+        'تفاصيل اليوم: أوقات النهي، ووقتا الاختيار والاضطرار، والضحى والثلث الآخر من الليل',
+        'ثلاثة أشكال بزر OK، ولكل وقت دليله من الحديث بنصه'],
       ['1.4.1',
         'الوضع الليلي أوضح للقراءة: النصوص الصغيرة وبطاقات التذكير'],
       ['1.4.0',
@@ -411,6 +414,9 @@
         'هذه الصفحة: ما الجديد في كل إصدار']
     ];
     return [
+      ['1.4.2',
+        'The day in detail: forbidden times, chosen and necessity times, Duha and the last third',
+        'Three looks with OK, and every window with its hadith, word for word'],
       ['1.4.1',
         'Night mode easier to read: the small text and the reminder cards'],
       ['1.4.0',

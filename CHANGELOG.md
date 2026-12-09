@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.4.2] - 2026-12-09
 
 From Afnon's `day-times` branch (alequab's fork: 0e48c6b, ef3e658, 19ee762, a8ed3a8, dc93789, 0a4ec8a).
 
@@ -18,6 +18,7 @@ From Afnon's `day-times` branch (alequab's fork: 0e48c6b, ef3e658, 19ee762, a8ed
   impeccable skill; `tools\sweep.ps1` renders a screen in headless Edge across languages, looks, dates and times.
 
 ### Changed
+- Settings → What's new has 1.4.2.
 - README opens with the Bismillah and the blessing in Kufic (gold, one picture) and a smaller title.
 - `at=` with `open=` keeps that screen instead of going to Home.
 
