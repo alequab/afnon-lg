@@ -1,5 +1,26 @@
 # Changelog
 
+## [Unreleased]
+
+From Afnon's `day-times` branch (alequab's fork: 0e48c6b, ef3e658, 19ee762, a8ed3a8, dc93789, 0a4ec8a).
+
+### Added
+- **The day in detail** («تفاصيل اليوم»), from a pill beside Home on Today's prayers: the day from Fajr to the next
+  Fajr in three looks (half circle, one prayer at a time, day band; OK turns to the next and remembers it). It shows
+  the five forbidden times (after Fajr, at sunrise, at the zenith, after Asr, as the sun yellows), the chosen and
+  necessity times of Asr and Isha, Duha, midnight and the last third, the window now with its time left, and one line
+  for the forbidden time now or next. The arrows pick a window (or turn the prayers); a picked window shows why, and
+  the hadith it rests on word for word with its source (Muslim 612, 681, 831, 832; al-Bukhari 586, 1145). The edges
+  set by estimate (sunrise +15 min, zenith −10, yellowing −15, after Ibn Uthaymeen) carry ≈. Drawn on a canvas in
+  Afnon's coordinates; the ring's words are written straight along the ring, since a canvas can't bend Arabic.
+  Test: `?open=daytimes&look=0..2&at=<ISO time>`.
+- `DESIGN.md` (Afnon's design system, "The Lit Mihrab", with its TV checks) and `.impeccable/design.json`, for the
+  impeccable skill; `tools\sweep.ps1` renders a screen in headless Edge across languages, looks, dates and times.
+
+### Changed
+- README opens with the Bismillah and the blessing in Kufic (gold, one picture) and a smaller title.
+- `at=` with `open=` keeps that screen instead of going to Home.
+
 ## [1.4.1] - 2026-11-25
 
 ### Changed

@@ -578,6 +578,116 @@
   };
   T.hijriSuffix = function () { return this.ar ? ' هـ' : ' AH'; };
 
+  // ---------------------------------------------------------------- The day in detail (Afnon's DayTimesActivity)
+
+  /**
+   * Arabic and English for the day-in-detail screen, by key, from Afnon's Text.java (day-times 0a4ec8a). The hadith
+   * excerpts ("q.<id>") were matched word for word in Shamela there; keep them as they are.
+   */
+  var DAY = {
+    "title": ["تفاصيل اليوم", "The day in detail"],
+    "open": ["تفاصيل اليوم", "Day in detail"],
+    "fajr": ["وقت الفجر", "Fajr time"],
+    "fajr.why": ["من طلوع الفجر الصادق حتى الشروق", "From true dawn until sunrise"],
+    "afterFajr": ["نهي بعد صلاة الفجر", "Forbidden after Fajr prayer"],
+    "afterFajr.why": ["لا نافلة بعد أن تصلّي الفجر حتى تطلع الشمس", "No voluntary prayer after Fajr until sunrise"],
+    "sunrise": ["نهي عند الشروق", "Forbidden at sunrise"],
+    "sunrise.why": ["حين تطلع الشمس حتى ترتفع قيد رمح · ≈ ربع ساعة، تقدير ابن عثيمين", "From sunrise until the sun is a spear's length up · ≈ 15 min, Ibn Uthaymeen's estimate"],
+    "duha": ["الضحى", "Duha"],
+    "duha.why": ["لا فريضة، والنافلة جائزة", "No obligatory prayer; voluntary prayer is allowed"],
+    "zenith": ["نهي عند الزوال", "Forbidden at the zenith"],
+    "zenith.why": ["حين يقوم قائم الظهيرة حتى تميل الشمس · ≈ عشر دقائق، تقدير ابن عثيمين", "While the sun stands at its height, until it turns · ≈ 10 min, Ibn Uthaymeen's estimate"],
+    "dhuhr": ["وقت الظهر", "Dhuhr time"],
+    "dhuhr.why": ["من الزوال حتى دخول العصر", "From noon until Asr begins"],
+    "asr": ["العصر · وقت الاختيار", "Asr · chosen time"],
+    "asr.why": ["صلِّها قبل أن تصفرّ الشمس", "Pray it before the sun turns yellow"],
+    "afterAsr": ["نهي بعد صلاة العصر", "Forbidden after Asr prayer"],
+    "afterAsr.why": ["لا نافلة بعد أن تصلّي العصر حتى تغرب الشمس", "No voluntary prayer after Asr until sunset"],
+    "yellow": ["العصر · وقت الاضطرار", "Asr · necessity time"],
+    "yellow.why": ["وقت نهي، ولا تؤخَّر العصر إليه إلا لعذر · يبدأ حين يبقى قدر رمح، ≈ ربع ساعة", "A forbidden time: delay Asr to it only with an excuse · it starts a spear's length before sunset, ≈ 15 min"],
+    "maghrib": ["وقت المغرب", "Maghrib time"],
+    "maghrib.why": ["من الغروب حتى مغيب الشفق", "From sunset until the twilight is gone"],
+    "isha": ["العشاء · وقت الاختيار", "Isha · chosen time"],
+    "isha.why": ["حتى نصف الليل", "Until the middle of the night"],
+    "ishaNeed": ["العشاء · وقت الاضطرار", "Isha · necessity time"],
+    "ishaNeed.why": ["من نصف الليل حتى الفجر، لا تؤخَّر إليه إلا لعذر", "Midnight to Fajr: only with an excuse"],
+    "q.fajr": ["وَوَقْتُ صَلَاةِ الصُّبْحِ مِنْ طُلُوعِ الْفَجْرِ. مَا لَمْ تَطْلُعِ الشَّمْسُ", "وَوَقْتُ صَلَاةِ الصُّبْحِ مِنْ طُلُوعِ الْفَجْرِ. مَا لَمْ تَطْلُعِ الشَّمْسُ"],
+    "src.fajr": ["مسلم 612", "Muslim 612"],
+    "q.afterFajr": ["لَا صَلَاةَ بَعْدَ الصُّبْحِ حَتَّى تَرْتَفِعَ الشَّمْسُ", "لَا صَلَاةَ بَعْدَ الصُّبْحِ حَتَّى تَرْتَفِعَ الشَّمْسُ"],
+    "src.afterFajr": ["البخاري 586", "al-Bukhari 586"],
+    "q.sunrise": ["حِينَ تَطْلُعُ الشَّمْسُ بَازِغَةً حَتَّى تَرْتَفِعَ", "حِينَ تَطْلُعُ الشَّمْسُ بَازِغَةً حَتَّى تَرْتَفِعَ"],
+    "src.sunrise": ["مسلم 831", "Muslim 831"],
+    "q.duha": ["ثُمَّ صَلِّ. فَإِنَّ الصَّلَاةَ مَشْهُودَةٌ مَحْضُورَةٌ. حَتَّى يَسْتَقِلَّ الظِّلُّ بِالرُّمْحِ", "ثُمَّ صَلِّ. فَإِنَّ الصَّلَاةَ مَشْهُودَةٌ مَحْضُورَةٌ. حَتَّى يَسْتَقِلَّ الظِّلُّ بِالرُّمْحِ"],
+    "src.duha": ["مسلم 832", "Muslim 832"],
+    "q.zenith": ["وَحِينَ يَقُومُ قَائِمُ الظَّهِيرَةِ حَتَّى تَمِيلَ الشَّمْسُ", "وَحِينَ يَقُومُ قَائِمُ الظَّهِيرَةِ حَتَّى تَمِيلَ الشَّمْسُ"],
+    "src.zenith": ["مسلم 831", "Muslim 831"],
+    "q.dhuhr": ["وَقْتُ الظُّهْرِ إِذَا زَالَتِ الشَّمْسُ", "وَقْتُ الظُّهْرِ إِذَا زَالَتِ الشَّمْسُ"],
+    "src.dhuhr": ["مسلم 612", "Muslim 612"],
+    "q.asr": ["وَوَقْتُ الْعَصْرِ مَا لَمْ تَصْفَرَّ الشَّمْسُ", "وَوَقْتُ الْعَصْرِ مَا لَمْ تَصْفَرَّ الشَّمْسُ"],
+    "src.asr": ["مسلم 612", "Muslim 612"],
+    "q.afterAsr": ["وَلَا صَلَاةَ بَعْدَ الْعَصْرِ حَتَّى تَغِيبَ الشَّمْسُ", "وَلَا صَلَاةَ بَعْدَ الْعَصْرِ حَتَّى تَغِيبَ الشَّمْسُ"],
+    "src.afterAsr": ["البخاري 586", "al-Bukhari 586"],
+    "q.yellow": ["وَحِينَ تَضَيَّفُ الشَّمْسُ للغروب حتى تغرب", "وَحِينَ تَضَيَّفُ الشَّمْسُ للغروب حتى تغرب"],
+    "src.yellow": ["مسلم 831", "Muslim 831"],
+    "q.maghrib": ["وَوَقْتُ صَلَاةِ الْمَغْرِبِ مَا لَمْ يَغِبْ الشَّفَقُ", "وَوَقْتُ صَلَاةِ الْمَغْرِبِ مَا لَمْ يَغِبْ الشَّفَقُ"],
+    "src.maghrib": ["مسلم 612", "Muslim 612"],
+    "q.isha": ["وَوَقْتُ صَلَاةِ الْعِشَاءِ إِلَى نِصْفِ اللَّيْلِ الأَوْسَطِ", "وَوَقْتُ صَلَاةِ الْعِشَاءِ إِلَى نِصْفِ اللَّيْلِ الأَوْسَطِ"],
+    "src.isha": ["مسلم 612", "Muslim 612"],
+    "q.ishaNeed": ["إِنَّمَا التَّفْرِيطُ عَلَى مَنْ لَمْ يُصَلِّ الصَّلَاةَ حَتَّى يَجِيءَ وَقْتُ الصَّلَاةِ الأُخْرَى", "إِنَّمَا التَّفْرِيطُ عَلَى مَنْ لَمْ يُصَلِّ الصَّلَاةَ حَتَّى يَجِيءَ وَقْتُ الصَّلَاةِ الأُخْرَى"],
+    "src.ishaNeed": ["مسلم 681", "Muslim 681"],
+    "q.lastThird": ["حِينَ يَبْقَى ثُلُثُ اللَّيْلِ الْآخِرُ، يَقُولُ: مَنْ يَدْعُونِي فَأَسْتَجِيبَ لَهُ", "حِينَ يَبْقَى ثُلُثُ اللَّيْلِ الْآخِرُ، يَقُولُ: مَنْ يَدْعُونِي فَأَسْتَجِيبَ لَهُ"],
+    "src.lastThird": ["البخاري 1145", "al-Bukhari 1145"],
+    "s.duha": ["الضحى · نافلة", "Duha"],
+    "s.dhuhr": ["الظهر", "Dhuhr"],
+    "s.asr": ["اختيار", "Chosen"],
+    "s.maghrib": ["المغرب", "Maghrib"],
+    "s.isha": ["العشاء · اختيار", "Isha · chosen"],
+    "s.ishaNeed": ["اضطرار", "Necessity"],
+    "s.fajr": ["الفجر", "Fajr"],
+    "half": ["نصف الليل", "Midnight"],
+    "lastThird": ["الثلث الآخر", "Last third"],
+    "lastThird.row": ["الثلث الآخر من الليل", "Last third of the night"],
+    "lastThird.why": ["وقت قيام الليل", "The time for night prayer"],
+    "c.sunrise": ["نهي · الشروق", "Sunrise"],
+    "c.zenith": ["نهي · الزوال", "Zenith"],
+    "c.yellow": ["نهي · الاصفرار", "Yellowing"],
+    "sunUp": ["ارتفاع الشمس", "Sun up"],
+    "yellowing": ["الاصفرار", "Yellowing"],
+    "zenithMark": ["الزوال", "Zenith"],
+    "pageDuha": ["الشروق والضحى", "Sunrise & Duha"],
+    "chosen": ["وقت الاختيار", "Chosen time"],
+    "need": ["وقت الاضطرار", "Necessity time"],
+    "needForbidden": ["وقت الاضطرار · نهي", "Necessity · forbidden"],
+    "left": ["باقٍ %s", "%s left"],
+    "until": ["حتى %s", "until %s"],
+    "from": ["من %s", "from %s"],
+    "passed": ["مضى اليوم", "Passed today"],
+    "nowAt": ["الآن %s", "Now %s"],
+    "leftUntil": ["باقٍ، حتى %s", "left, until %s"],
+    "r.now": ["نهي الآن %s، حتى %s", "Forbidden now, %s, until %s"],
+    "r.next": ["لا نهي الآن · التالي %s، %s", "Not forbidden now · next %s, %s"],
+    "r.afterFajr": ["بعد صلاة الفجر", "after Fajr prayer"],
+    "r.sunrise": ["عند الشروق", "at sunrise"],
+    "r.zenith": ["عند الزوال", "at the zenith"],
+    "r.afterAsr": ["بعد صلاة العصر", "after Asr prayer"],
+    "r.yellow": ["عند اصفرار الشمس", "as the sun yellows"],
+    "look0": ["نصف دائرة", "Half circle"],
+    "look1": ["صلاة بصلاة", "One prayer at a time"],
+    "look2": ["شريط اليوم", "Day band"],
+    "hintLook": ["OK  الشكل التالي: %s", "OK  Next look: %s"],
+    "hintMoveLR": ["◀ ▶  التنقّل", "◀ ▶  Move"],
+    "hintPrayer": ["◀ ▶  الصلاة السابقة والتالية", "◀ ▶  Previous and next prayer"],
+    "hintBack": ["رجوع  مواقيت اليوم", "Back  Today's prayers"],
+    "hintNow": ["رجوع  الآن", "Back  Now"],
+    "hintDetails": ["تفاصيل اليوم: أوقات النهي والاختيار", "Day in detail: forbidden and chosen times"]
+  };
+
+  /** A day-in-detail string; each %s is filled in turn from the arguments, in this screen's digits. */
+  T.day = function (key) {
+    var v = DAY[key], s = v ? v[this.ar ? 0 : 1] : key, args = Array.prototype.slice.call(arguments, 1), i = 0;
+    return this.d(s.replace(/%s/g, function () { return args[i++]; }));
+  };
+
   // LG: Gregorian dates as Android's SimpleDateFormat("EEEE d MMMM yyyy") gives them (ar-EG, en-GB).
   T.weekdays = function () {
     return this.ar ? ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت']

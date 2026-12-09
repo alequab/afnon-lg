@@ -88,7 +88,9 @@
     fasts: 127,
     // The fast's card once per prayer: its Hijri date and the prayer ("1448-6-13:4"); the first card per fast is
     // the full one (fastFull, its date), the later ones short. Home's chip is gold until opened (fastOpened).
-    fasted: '', fastFull: '', fastOpened: ''
+    fasted: '', fastFull: '', fastOpened: '',
+    // The day in detail's look: 0 half circle, 1 one prayer at a time, 2 day band (OK turns through them).
+    dayShape: 0
   };
   var S = loadSettings();
 
@@ -1708,6 +1710,15 @@
     pill._ok = function () { show('home'); };
     pill._focus = function () { setHints(day.hints, [t.hintOk(t.home())]); };
 
+    // The day in detail, beside the Home pill (on its start side), once the Home pill has its width.
+    var dp = day.detailsPill = placeEnd(el('div', 't pill clear', e), 96, 56, null, 72);
+    dp.style.padding = '0 28px';
+    var dl = el('span', null, dp, t.day('open'));
+    dl.style.cssText = 'font-size:24px';
+    dp._ok = openDayTimes;
+    dp._focus = function () { setHints(day.hints, [t.hintOk(t.day('open')), t.day('hintDetails')]); };
+    setTimeout(function () { dp.style[rtl ? 'left' : 'right'] = (96 + pill.offsetWidth + 16) + 'px'; }, 0);
+
     day.rows = [];
     for (var i = 0; i < 6; i++) day.rows.push(dayRow(e, i));
     buildQibla(e);
@@ -1843,7 +1854,8 @@
     for (i = 0; i < 6; i++) if (rows[i].el === cur) from = i;
     var to = null;
     if (cur === day.room) to = k === KEY.LEFT ? rows[day.lastRow].el : k === KEY.UP ? day.homePill : null;
-    else if (cur === day.homePill) to = k === KEY.DOWN ? rows[0].el : null;
+    else if (cur === day.homePill) to = k === KEY.DOWN ? rows[0].el : k === KEY.LEFT ? day.detailsPill : null;
+    else if (cur === day.detailsPill) to = k === KEY.RIGHT ? day.homePill : k === KEY.DOWN ? rows[0].el : null;
     else if (from < 0) to = rows[day.d.nextIndex].el;
     else if (k === KEY.RIGHT) to = day.room;
     else if (k === KEY.UP) to = from === 0 ? day.homePill : rows[from - 1].el;
@@ -1913,6 +1925,975 @@
     else if (k === KEY.DOWN) v = (Math.floor((v + 44) / 45) - 1) * 45;
     p.facing = ((v % 360) + 360) % 360;
     renderPicker();
+  }
+
+  // ---------------------------------------------------------------- The day in detail (Afnon's DayTimesActivity)
+
+  /*
+   * Opened from Today's prayers: the prayer times with the five forbidden times, and the chosen and necessity times
+   * of Asr (until the sun yellows) and Isha (until the middle of the night). Three looks, drawn on one canvas: OK
+   * turns to the next look and remembers it (S.dayShape); the arrows move between the windows (or the prayers, in
+   * the one prayer at a time look); Back returns to now, then to Today's prayers.
+   *
+   * The forbidden times by the sun are estimates: 15 minutes after sunrise, 10 before Dhuhr, 15 before Maghrib,
+   * after Ibn Uthaymeen (Fatawa Nur ala al-Darb); they show with a ≈. Every window shows its hadith, word for word
+   * as Afnon checked it in Shamela (Text.day "q.<id>" and "src.<id>"): Muslim 612, 681, 831, 832; al-Bukhari 586,
+   * 1145. Drawn in the Arabic layout's coordinates; English mirrors them, as in Afnon.
+   */
+  var DT_HALF = 0, DT_TURN = 1, DT_BAND = 2, DT_LOOKS = 3;
+  var W_PRAYER = 0, W_NEED = 1, W_FREE = 2, W_STRICT = 3, W_SOFT = 4;
+  var SUNRISE_MIN = 15, ZENITH_MIN = 10, YELLOW_MIN = 15;
+
+  function Win(id, a, b, kind, strict) {
+    this.id = id; this.a = a; this.b = b; this.kind = kind; this.strict = !!strict;
+  }
+  Win.prototype.isStrict = function () { return this.kind === W_STRICT || this.strict; };
+  Win.prototype.has = function (x) { return x >= this.a && x < this.b; };
+
+  var dt = screens.daytimes = {
+    look: 0, focus: -1, page: -1, nowPage: 0, lastMinute: -1, m: null, turnAngle: 0, turnAlpha: 1, anim: 0,
+    build: buildDayTimes,
+    show: function () {
+      blur();
+      dt.look = Math.max(0, Math.min(DT_LOOKS - 1, S.dayShape | 0));
+      dt.lastMinute = -1;
+      dtCompute(dtNow());
+      dtDefaults();
+      dtHeader();
+      dtHints();
+      dtDraw();
+      // The faces the canvas uses may still be loading the first time: draw again once they are in.
+      if (document.fonts && document.fonts.load && !dt.fontsAsked) {
+        dt.fontsAsked = true;
+        var faces = ['400 26px Alexandria', '500 26px Alexandria', '600 26px Alexandria', '400 26px Amiri',
+          '700 26px Amiri', '400 26px Marcellus'];
+        var left = faces.length;
+        var done = function () { if (--left === 0 && screen === dt) { dtHeader(); dtDraw(); } };
+        faces.forEach(function (f) { document.fonts.load(f).then(done, done); });
+      }
+    }
+  };
+
+  function openDayTimes() { show('daytimes'); }
+
+  /** Home's moved clock (at=) moves this screen too, so its looks can be checked at any time of day. */
+  function dtNow() { return Date.now() + home.shift; }
+
+  function buildDayTimes() {
+    var e = dt.el = el('div', 'screen', stage);
+    e.id = 'daytimes';
+    var c = dt.canvas = el('canvas', null, e);
+    c.width = 1920;
+    c.height = 1080;
+    c.style.cssText = 'position:absolute;left:0;top:0;width:1920px;height:1080px';
+    dt.ctx = c.getContext('2d');
+    var head = dt.head = place(el('div', 'col', e), 96, 56);
+    var title = el('div', 'dispb', head, t.day('title'));
+    title.style.cssText = 'font-size:52px;line-height:1.1';
+    dt.dates = el('div', 'mist', head);
+    dt.dates.style.cssText = 'font-size:26px;margin-top:8px';
+    dt.hints = hintsEl(e, 96, 984);
+  }
+
+  function dtHeader() {
+    var m = dt.m, d = dayAt(dtNow());
+    setText(dt.dates, hijriText(d) + t.sep() + t.gregorianDate(clock.wall(dtNow())) + t.sep() + t.city());
+    dt.headW = dt.head.offsetWidth || 720;
+    dt.headH = dt.head.offsetHeight || 120;
+    return m;
+  }
+
+  /** The hint line; while a window is picked, Back goes back to now. */
+  function dtHints() {
+    setHints(dt.hints, [
+      t.day(dt.look === DT_TURN ? 'hintPrayer' : 'hintMoveLR'),
+      t.day('hintLook', t.day('look' + (dt.look + 1) % DT_LOOKS)),
+      t.day(dt.focus >= 0 ? 'hintNow' : 'hintBack')
+    ]);
+  }
+
+  /**
+   * At rest nothing is picked (gold means focus, and the screen opens on now, not on a choice); the first arrow
+   * picks what is happening now. The one prayer at a time look opens on the current prayer's page.
+   */
+  function dtDefaults() {
+    if (dt.look === DT_TURN) dt.page = dt.m.nowPage;
+    else dt.focus = -1;
+  }
+
+  // ---- the model, in minutes from the day's origin (its Fajr); refreshed each minute
+
+  function dtCompute(nowMs) {
+    var s = { method: method(), madhab: S.madhab, adjust: S.adjust };
+    // The day runs from Fajr to the next Fajr: before today's Fajr, it is still yesterday's.
+    var today = P.timesFor(s, clock, nowMs, 0);
+    var back = nowMs < today[FAJR] ? -1 : 0;
+    var base = back === 0 ? today : P.timesFor(s, clock, nowMs, -1);
+    var next = P.timesFor(s, clock, nowMs, back + 1);
+    var m = { origin: base[FAJR] };
+    function mm(ms) { return (ms - m.origin) / 60000; }
+    m.fajr = 0;
+    m.sunrise = mm(base[SUNRISE]);
+    m.dhuhr = mm(base[DHUHR]);
+    m.asr = mm(base[ASR]);
+    m.maghrib = mm(base[MAGHRIB]);
+    m.isha = mm(base[ISHA]);
+    m.fajrNext = mm(next[FAJR]);
+    m.now = mm(nowMs);
+    m.sunriseEnd = m.sunrise + SUNRISE_MIN;
+    m.zenith = m.dhuhr - ZENITH_MIN;
+    m.yellow = m.maghrib - YELLOW_MIN;
+    var night = m.fajrNext - m.maghrib;
+    m.half = Math.round(m.maghrib + night / 2);
+    m.lastThird = Math.round(m.maghrib + night * 2 / 3);
+
+    var n = m.names = t.prayerNames();
+    if (back === 0 && dayAt(nowMs).friday) n[DHUHR] = t.jumuah();
+
+    var wFajr = new Win('fajr', m.fajr, m.sunrise, W_PRAYER), wAfterFajr = new Win('afterFajr', m.fajr, m.sunrise, W_SOFT),
+      wSun = new Win('sunrise', m.sunrise, m.sunriseEnd, W_STRICT), wDuha = new Win('duha', m.sunriseEnd, m.zenith, W_FREE),
+      wZen = new Win('zenith', m.zenith, m.dhuhr, W_STRICT), wDhuhr = new Win('dhuhr', m.dhuhr, m.asr, W_PRAYER),
+      wAsr = new Win('asr', m.asr, m.yellow, W_PRAYER), wAfterAsr = new Win('afterAsr', m.asr, m.maghrib, W_SOFT),
+      wYellow = new Win('yellow', m.yellow, m.maghrib, W_NEED, true), wMaghrib = new Win('maghrib', m.maghrib, m.isha, W_PRAYER),
+      wIsha = new Win('isha', m.isha, m.half, W_PRAYER), wNeed = new Win('ishaNeed', m.half, m.fajrNext, W_NEED);
+    m.wins = [wFajr, wAfterFajr, wSun, wDuha, wZen, wDhuhr, wAsr, wAfterAsr, wYellow, wMaghrib, wIsha, wNeed];
+    m.main = m.wins.filter(function (w) { return w.kind !== W_SOFT; });
+
+    m.nextStart = m.fajrNext;
+    var starts = [m.fajr, m.dhuhr, m.asr, m.maghrib, m.isha];
+    for (var i = 0; i < starts.length; i++) if (starts[i] > m.now) { m.nextStart = starts[i]; break; }
+
+    // One prayer at a time
+    function page(tab, name, endName, a, b) {
+      return { tab: tab, name: name, endName: endName, a: a, b: b, marks: [], markNames: [], segs: [], soft: null, extra: null };
+    }
+    var pages = m.pages = [], p;
+    p = page(n[0], n[0], t.day('sunUp'), m.fajr, m.sunriseEnd);
+    p.marks.push(m.sunrise); p.markNames.push(n[1]);
+    p.segs.push(wFajr, wSun); p.soft = wAfterFajr;
+    pages.push(p);
+    p = page(t.day('duha'), t.day('pageDuha'), n[2], m.sunrise, m.dhuhr);
+    p.marks.push(m.sunriseEnd, m.zenith); p.markNames.push(t.day('sunUp'), t.day('zenithMark'));
+    p.segs.push(wSun, wDuha, wZen);
+    pages.push(p);
+    p = page(n[2], n[2], n[3], m.dhuhr, m.asr);
+    p.segs.push(wDhuhr);
+    pages.push(p);
+    p = page(n[3], n[3], n[4], m.asr, m.maghrib);
+    p.marks.push(m.yellow); p.markNames.push(t.day('yellowing'));
+    p.segs.push(wAsr, wYellow); p.soft = wAfterAsr;
+    pages.push(p);
+    p = page(n[4], n[4], n[5], m.maghrib, m.isha);
+    p.segs.push(wMaghrib);
+    pages.push(p);
+    p = page(n[5], n[5], n[0], m.isha, m.fajrNext);
+    p.marks.push(m.half, m.lastThird); p.markNames.push(t.day('half'), t.day('lastThird'));
+    p.segs.push(wIsha, wNeed);
+    p.extra = [t.day('lastThird.row'), t.day('lastThird.why'), t.day('from', dtTm(m, m.lastThird))];
+    pages.push(p);
+    m.nowPage = 0;
+    for (i = 0; i < pages.length; i++) if (m.now >= pages[i].a && m.now < pages[i].b) m.nowPage = i;
+    dt.m = m;
+  }
+
+  /** A time of the day; the three edges set by estimate carry a ≈. */
+  function dtTm(m, x) {
+    var s = clockText(m.origin + Math.round(x * 60000));
+    return x === m.sunriseEnd || x === m.zenith || x === m.yellow ? '≈' + s : s;
+  }
+  function dtRange(m, a, b) { return (t.ar ? '‏' : '') + dtTm(m, a) + ' – ' + dtTm(m, b); }
+  /** A stretch of time as h:mm, rounded up to the minute, as Home's countdown writes it. */
+  function dtDur(from, to) {
+    var x = Math.max(0, Math.ceil(to - from - 1e-6));
+    return t.d(Math.floor(x / 60) + ':' + (x % 60 < 10 ? '0' : '') + (x % 60));
+  }
+
+  /** The forbidden time going on now (a strict one before the soft one under it), else the next one. */
+  function dtRestriction(m) {
+    var fs = [
+      [W_SOFT, 'r.afterFajr', m.fajr, m.sunrise], [W_STRICT, 'r.sunrise', m.sunrise, m.sunriseEnd],
+      [W_STRICT, 'r.zenith', m.zenith, m.dhuhr], [W_SOFT, 'r.afterAsr', m.asr, m.maghrib], [W_STRICT, 'r.yellow', m.yellow, m.maghrib]
+    ];
+    var inn = null, next = null;
+    fs.forEach(function (f) {
+      if (m.now >= f[2] && m.now < f[3] && (!inn || f[0] === W_STRICT)) inn = f;
+      if (f[2] > m.now && (!next || f[2] < next[2])) next = f;
+    });
+    if (inn) return [inn[0], t.day('r.now', t.day(inn[1]), dtTm(m, inn[3]))];
+    if (!next) return [W_SOFT, t.day('r.next', t.day('r.afterFajr'), dtTm(m, m.fajrNext))];
+    return [next[0], t.day('r.next', t.day(next[1]), dtTm(m, next[2]))];
+  }
+
+  function dtCurrentMain(m) {
+    for (var i = 0; i < m.main.length; i++) if (m.main[i].has(m.now)) return i;
+    return -1;
+  }
+
+  // ---- time and keys
+
+  function renderDayTimes() {
+    var nowMs = dtNow(), minute = Math.floor(nowMs / 60000);
+    if (minute === dt.lastMinute) return;
+    var first = dt.lastMinute === -1;
+    dt.lastMinute = minute;
+    if (first) return;
+    dtCompute(nowMs);
+    dtHeader();
+    dtDraw();
+  }
+
+  function dayTimesKey(k) {
+    var m = dt.m;
+    if (k === KEY.BACK) {
+      if (dt.look !== DT_TURN && dt.focus >= 0) {
+        dt.focus = -1;
+        dtHints();
+        dtDraw();
+      } else {
+        show('day');
+        if (day.detailsPill) focus(day.detailsPill);
+      }
+      return;
+    }
+    if (k === KEY.OK) {
+      dt.look = (dt.look + 1) % DT_LOOKS;
+      S.dayShape = dt.look;
+      saveSettings();
+      dt.focus = -1;
+      dtDefaults();
+      dtHints();
+      dtDraw();
+      return;
+    }
+    // Later in the day is Left in Arabic, where time reads right to left; Right in English.
+    var later = rtl ? KEY.LEFT : KEY.RIGHT, earlier = rtl ? KEY.RIGHT : KEY.LEFT;
+    var step = k === later ? 1 : k === earlier ? -1 : 0;
+    if (!step) return;
+    if (dt.look === DT_TURN) {
+      var np = dt.page + step;
+      if (np < 0 || np >= m.pages.length) return;
+      dt.page = np;
+      dtTurn(step);
+    } else {
+      dt.focus = dt.focus < 0 ? Math.max(0, dtCurrentMain(m)) : Math.max(0, Math.min(m.main.length - 1, dt.focus + step));
+      dtHints();
+      dtDraw();
+    }
+  }
+
+  /** The one prayer at a time look turns in: 260 ms, a small swing and a fade, as in Afnon. */
+  function dtTurn(dir) {
+    var start = Date.now();
+    cancelAnimationFrame(dt.anim);
+    (function frame() {
+      var v = Math.max(0, 1 - (Date.now() - start) / 260);
+      v = v * v;
+      dt.turnAngle = dir * 24 * v;
+      dt.turnAlpha = 1 - v;
+      dtDraw();
+      if (v > 0) dt.anim = requestAnimationFrame(frame);
+    })();
+  }
+
+  // ---- drawing helpers (Arabic coordinates; English mirrors them)
+
+  var DT_C = {};
+  /** The colour set, read from the page's tokens so night mode draws in its own colours. */
+  function dtColours() {
+    var cs = getComputedStyle(html), key = html.className;
+    if (DT_C.key === key) return DT_C;
+    function v(n) { return cs.getPropertyValue(n).trim(); }
+    DT_C = {
+      key: key, l950: v('--side'), l900: v('--lapis9'), l800: v('--lapis8'), l700: v('--lapis7'), l800_60: v('--past'),
+      ink: v('--ink'), mist: v('--mist'), gold: v('--gold'), line: v('--line'), cur: v('--now-bg'), curText: v('--now-fg')
+    };
+    DT_C.hatch = dtHatch(10, DT_C.l950, dtAlpha(DT_C.mist, 0.75), 3.2);
+    DT_C.hatchSoft = dtHatch(13, null, dtAlpha(DT_C.mist, 0.42), 2);
+    return DT_C;
+  }
+  /** A #RRGGBB colour at an opacity. */
+  function dtAlpha(hex, a) {
+    var h = hex.replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    return 'rgba(' + parseInt(h.slice(0, 2), 16) + ',' + parseInt(h.slice(2, 4), 16) + ',' + parseInt(h.slice(4, 6), 16) + ',' + a + ')';
+  }
+  function dtHatch(size, bg, line, width) {
+    var c = document.createElement('canvas');
+    c.width = c.height = size;
+    var g = c.getContext('2d');
+    if (bg) { g.fillStyle = bg; g.fillRect(0, 0, size, size); }
+    g.strokeStyle = line;
+    g.lineWidth = width;
+    g.beginPath();
+    g.moveTo(-1, size + 1); g.lineTo(size + 1, -1);
+    g.moveTo(-1, 1); g.lineTo(1, -1);
+    g.moveTo(size - 1, size + 1); g.lineTo(size + 1, size - 1);
+    g.stroke();
+    return dt.ctx.createPattern(c, 'repeat');
+  }
+
+  var F_UI4 = '400 Xpx Alexandria', F_UI5 = '500 Xpx Alexandria', F_UI6 = '600 Xpx Alexandria';
+  function fDisp() { return rtl ? '700 Xpx Amiri' : '400 Xpx Marcellus'; }
+  function fNum() { return t.eastern ? '400 Xpx Amiri' : '400 Xpx Marcellus'; }
+  var F_SACRED = '400 Xpx Amiri';
+  function font(f, size) { return f.replace('X', size); }
+
+  function X(x) { return rtl ? x : 1920 - x; }
+
+  function txt(g, s, x, base, size, f, color, align) {
+    if (!s) return;
+    g.font = font(f, size);
+    g.fillStyle = color;
+    g.direction = rtl ? 'rtl' : 'ltr';
+    g.textAlign = align === 'C' ? 'center' : ((align === 'R') === rtl ? 'right' : 'left');
+    g.textBaseline = 'alphabetic';
+    g.fillText(s, X(x), base);
+  }
+  function tw(g, s, size, f) { g.font = font(f, size); return g.measureText(s).width; }
+
+  /** Lines of s that fit width w. */
+  function wrap(g, s, w) {
+    var words = s.split(' '), lines = [], line = '';
+    for (var i = 0; i < words.length; i++) {
+      var tryLine = line ? line + ' ' + words[i] : words[i];
+      if (line && g.measureText(tryLine).width > w) { lines.push(line); line = words[i]; } else line = tryLine;
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+  /**
+   * Wrapped text in a box whose start edge is at right (Arabic coordinates) and width w, lined up with its start
+   * edge or centred; rtlText for Arabic whatever the language (the hadith). Returns its height.
+   */
+  function para(g, s, right, top, w, size, f, color, centre, spacing, rtlText) {
+    g.font = font(f, size);
+    var lines = wrap(g, s, w), lh = size * (spacing || 1.15);
+    g.fillStyle = color;
+    g.direction = rtlText || rtl ? 'rtl' : 'ltr';
+    g.textBaseline = 'alphabetic';
+    var x = centre ? X(right - w / 2) : X(right);
+    g.textAlign = centre ? 'center' : rtl ? 'right' : 'left';
+    for (var i = 0; i < lines.length; i++) g.fillText(lines[i], x, top + lh * i + size * 0.95);
+    return lh * lines.length;
+  }
+
+  function rrPath(g, l, tp, r, b, rad) {
+    rad = Math.min(rad, (r - l) / 2, (b - tp) / 2);
+    g.beginPath();
+    g.moveTo(l + rad, tp);
+    g.arcTo(r, tp, r, b, rad);
+    g.arcTo(r, b, l, b, rad);
+    g.arcTo(l, b, l, tp, rad);
+    g.arcTo(l, tp, r, tp, rad);
+    g.closePath();
+  }
+  function mx(l, r) {
+    var lo = Math.min(l, r), hi = Math.max(l, r);
+    return rtl ? [lo, hi] : [1920 - hi, 1920 - lo];
+  }
+  function rect(g, l, tp, r, b, rad, color) {
+    var x = mx(l, r);
+    g.fillStyle = color;
+    rrPath(g, x[0], tp, x[1], b, rad);
+    g.fill();
+  }
+  function outline(g, l, tp, r, b, rad, color, width, dashed) {
+    var x = mx(l, r);
+    g.strokeStyle = color;
+    g.lineWidth = width;
+    g.setLineDash(dashed ? [8, 6] : []);
+    rrPath(g, x[0], tp, x[1], b, rad);
+    g.stroke();
+    g.setLineDash([]);
+  }
+  function hatchRect(g, l, tp, r, b, rad, soft) {
+    var x = mx(l, r);
+    g.fillStyle = soft ? DT_C.hatchSoft : DT_C.hatch;
+    rrPath(g, x[0], tp, x[1], b, rad);
+    g.fill();
+  }
+  function line(g, x1, y1, x2, y2, color, width, dashed) {
+    g.strokeStyle = color;
+    g.lineWidth = width;
+    g.lineCap = 'round';
+    g.setLineDash(dashed ? [4, 6] : []);
+    g.beginPath();
+    g.moveTo(X(x1), y1);
+    g.lineTo(X(x2), y2);
+    g.stroke();
+    g.setLineDash([]);
+    g.lineCap = 'butt';
+  }
+  /** Shapes on a curve are drawn in the Arabic coordinates and mirrored whole for English. */
+  function mirror(g) {
+    g.save();
+    if (!rtl) { g.translate(1920, 0); g.scale(-1, 1); }
+  }
+
+  function swatch(g, kind, x, y, w, h) {
+    var l = x - w, c = DT_C;
+    if (kind === W_PRAYER) rect(g, l, y - h / 2, x, y + h / 2, 6, c.l700);
+    else if (kind === W_NEED) {
+      rect(g, l, y - h / 2, x, y + h / 2, 6, c.l800);
+      outline(g, l, y - h / 2, x, y + h / 2, 6, c.mist, 2, true);
+    } else if (kind === W_FREE) {
+      rect(g, l, y - h / 2, x, y + h / 2, 6, c.l800_60);
+      outline(g, l, y - h / 2, x, y + h / 2, 6, c.line, 2, false);
+    } else if (kind === W_STRICT) hatchRect(g, l, y - h / 2, x, y + h / 2, 6, false);
+    else {
+      hatchRect(g, l, y - h / 2, x, y + h / 2, 6, true);
+      outline(g, l, y - h / 2, x, y + h / 2, 6, dtAlpha(c.mist, 0.42), 2, false);
+    }
+  }
+
+  function curvePts(cv, a, b, r) {
+    var n = Math.max(2, Math.ceil((b - a) / Math.max(0.5, (b - a) / 240))), pts = [];
+    for (var i = 0; i <= n; i++) pts.push(cv(a + (b - a) * i / n, r));
+    return pts;
+  }
+  function strokeCurve(g, cv, a, b, r, width, color, dashed) {
+    if (b <= a) return;
+    var pts = curvePts(cv, a, b, r);
+    mirror(g);
+    g.strokeStyle = color;
+    g.lineWidth = width;
+    g.setLineDash(dashed ? [8, 6] : []);
+    g.beginPath();
+    g.moveTo(pts[0][0], pts[0][1]);
+    for (var i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+    g.stroke();
+    g.setLineDash([]);
+    g.restore();
+  }
+
+  /** The windows along a curve: fills, the focused one in gold, the sun's times hatched, the soft track inside. */
+  function ring(g, m, cv, R, rw, focused) {
+    var c = DT_C, ci = dtCurrentMain(m), cur = ci >= 0 ? m.main[ci] : null;
+    m.main.forEach(function (w) {
+      if (w.kind === W_STRICT) return;
+      var gp = Math.max(0.6, (w.b - w.a) * 0.004);
+      if (w === focused && !w.isStrict()) {
+        strokeCurve(g, cv, w.a - 1, w.b + 1, R, rw + 22, c.ink);
+        strokeCurve(g, cv, w.a, w.b, R, rw + 14, c.l900);
+        strokeCurve(g, cv, w.a + gp, w.b - gp, R, rw, c.gold);
+        return;
+      }
+      var col = w === cur ? c.cur : w.kind === W_FREE ? c.l800_60 : w.kind === W_NEED ? c.l800 : c.l700;
+      strokeCurve(g, cv, w.a + gp, w.b - gp, R, rw, col);
+      if (w.kind === W_NEED && w !== cur) {
+        strokeCurve(g, cv, w.a + gp, w.b - gp, R + rw / 2 - 1, 2, c.mist, true);
+        strokeCurve(g, cv, w.a + gp, w.b - gp, R - rw / 2 + 1, 2, c.mist, true);
+      }
+      if (w.kind === W_FREE) {
+        strokeCurve(g, cv, w.a + gp, w.b - gp, R + rw / 2 - 1, 2, c.line);
+        strokeCurve(g, cv, w.a + gp, w.b - gp, R - rw / 2 + 1, 2, c.line);
+      }
+      if (w.a === m.nextStart) {
+        strokeCurve(g, cv, w.a + gp, w.b - gp, R + rw / 2 - 2, 4, c.gold);
+        strokeCurve(g, cv, w.a + gp, w.b - gp, R - rw / 2 + 2, 4, c.gold);
+      }
+    });
+    m.main.forEach(function (w) {
+      if (!w.isStrict()) return;
+      if (w === focused) {
+        strokeCurve(g, cv, w.a - 2, w.b + 2, R, rw + 48, c.ink);
+        strokeCurve(g, cv, w.a - 1, w.b + 1, R, rw + 40, c.l900);
+        strokeCurve(g, cv, w.a, w.b, R, rw + 32, c.gold);
+      } else {
+        strokeCurve(g, cv, w.a, w.b, R, rw + 34, dtAlpha(c.mist, 0.94));
+        strokeCurve(g, cv, w.a, w.b, R, rw + 30, c.hatch);
+      }
+    });
+    m.wins.forEach(function (w) {
+      if (w.kind !== W_SOFT) return;
+      var r = R - rw / 2 - 22, edge = dtAlpha(c.mist, 0.5);
+      strokeCurve(g, cv, w.a, w.b, r, 18, c.hatchSoft);
+      strokeCurve(g, cv, w.a, w.b, r - 9, 2, edge);
+      strokeCurve(g, cv, w.a, w.b, r + 9, 2, edge);
+    });
+  }
+
+  /** Now, as a plaster lamp riding the ring, ringed in the ground so it shows on any fill. */
+  function nowDot(g, m, cv, R) {
+    var q = cv(m.now, R);
+    mirror(g);
+    g.fillStyle = DT_C.l900;
+    g.beginPath(); g.arc(q[0], q[1], 18, 0, Math.PI * 2); g.fill();
+    g.fillStyle = DT_C.ink;
+    g.beginPath(); g.arc(q[0], q[1], 13, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
+
+  /**
+   * A window's short name on the ring's middle, upright, when the window is long enough for it. Written straight
+   * along the ring's tangent at the window's middle (Afnon bends it along the arc; a canvas can't without breaking
+   * Arabic's joined letters, and the words are short beside the ring's radius).
+   */
+  function ringWord(g, cv, w, R, s, color, f) {
+    var need = tw(g, s, 24, f) + 36, n = 48, len = 0, prev = null;
+    for (var i = 0; i <= n; i++) {
+      var q = cv(w.a + (w.b - w.a) * i / n, R), p = [X(q[0]), q[1]];
+      if (prev) len += Math.sqrt((p[0] - prev[0]) * (p[0] - prev[0]) + (p[1] - prev[1]) * (p[1] - prev[1]));
+      prev = p;
+    }
+    if (len < need) return;
+    var mid = (w.a + w.b) / 2, d = (w.b - w.a) / 200;
+    var p1 = cv(mid - d, R), p2 = cv(mid + d, R), pm = cv(mid, R);
+    var x1 = X(p1[0]), x2 = X(p2[0]), ang = Math.atan2(p2[1] - p1[1], x2 - x1);
+    if (x2 < x1) ang += Math.PI;
+    g.save();
+    g.translate(X(pm[0]), pm[1]);
+    g.rotate(ang);
+    g.font = font(f, 24);
+    g.fillStyle = color;
+    g.direction = rtl ? 'rtl' : 'ltr';
+    g.textAlign = 'center';
+    g.textBaseline = 'alphabetic';
+    g.fillText(s, 0, 8);
+    g.restore();
+  }
+
+  /** The forbidden time now or next, as one line with its swatch at its start. */
+  function restrictionLine(g, m, cx, base, align) {
+    var r = dtRestriction(m), s = r[1];
+    var w = 40 + 14 + tw(g, s, 26, F_UI4), start = align === 'C' ? cx + w / 2 : cx;
+    swatch(g, r[0], start, base - 9, 40, 24);
+    txt(g, s, start - 54, base, 26, F_UI4, DT_C.ink, 'R');
+  }
+
+  function quote(id) { var q = t.day('q.' + id); return q.indexOf('q.') === 0 ? null : q; }
+  function source(id) { var q = t.day('src.' + id); return q.indexOf('src.') === 0 ? null : q; }
+
+  /** A window's hadith in the sacred style (Amiri, gold), word for word, and its source under it; returns its bottom. */
+  function evidence(g, id, right, top, w, size, centre) {
+    var q = quote(id), src = source(id);
+    if (!q) return top;
+    var h = para(g, q, right, top, w, size, F_SACRED, DT_C.gold, centre, 1.3, true);
+    var bottom = top + h;
+    if (src) txt(g, src, centre ? right - w / 2 : right, bottom + 30, 22, F_UI4, DT_C.mist, centre ? 'C' : 'R');
+    return bottom + 40;
+  }
+  function withSource(why, id) { var s = source(id); return s ? why + t.sep() + s : why; }
+
+  // ---- label placement
+
+  function box(l, tp, r, b) { return { l: l, t: tp, r: r, b: b }; }
+  function hits(a, b) { return a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b; }
+  function free(placed, r) { for (var i = 0; i < placed.length; i++) if (hits(placed[i], r)) return false; return true; }
+  /** The title and dates (at the start side in both languages), in Arabic coordinates, padded. */
+  function headBox() { return box(1824 - dt.headW - 24, 0, 1920, 56 + dt.headH + 16); }
+  function fits(placed, r) { return r.l >= 48 && r.r <= 1872 && r.t >= 40 && !hits(r, headBox()) && free(placed, r); }
+  /** No corner or edge of the box comes nearer the centre than r. */
+  function clearOfRing(b, cx, cy, r) {
+    var nx = Math.max(b.l, Math.min(cx, b.r)), ny = Math.max(b.t, Math.min(cy, b.b));
+    return Math.sqrt((nx - cx) * (nx - cx) + (ny - cy) * (ny - cy)) >= r;
+  }
+
+  function dtDraw() {
+    if (!dt.ctx || !dt.m) return;
+    var g = dt.ctx;
+    dtColours();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, 1920, 1080);
+    var placed = [];
+    if (dt.look === DT_BAND) drawBand(g, dt.m, placed);
+    else if (dt.look === DT_HALF) drawHalf(g, dt.m, placed);
+    else drawTurn(g, dt.m, placed);
+  }
+
+  function byId(m, id) { for (var i = 0; i < m.wins.length; i++) if (m.wins[i].id === id) return m.wins[i]; return m.wins[0]; }
+
+  // ---- the day band
+
+  function drawBand(g, m, placed) {
+    var c = DT_C, L = 96, Wd = 1728, Y = 340, H = 112, span = m.fajrNext - m.fajr;
+    function x(tt) { return L + Wd - (tt - m.fajr) / span * Wd; }
+    var f = dt.focus >= 0 ? m.main[dt.focus] : null, ci = dtCurrentMain(m), cur = ci >= 0 ? m.main[ci] : null;
+    m.main.forEach(function (w) {
+      if (w.kind === W_STRICT) return;
+      var x1 = x(w.b), x2 = x(w.a), foc = w === f && !w.isStrict();
+      var col = foc ? c.gold : w === cur ? c.cur : w.kind === W_FREE ? c.l800_60 : w.kind === W_NEED ? c.l800 : c.l700;
+      rect(g, x1 + 1.5, Y, x2 - 1.5, Y + H, 8, col);
+      if (w.kind === W_NEED && !foc && w !== cur) outline(g, x1 + 2.5, Y + 1, x2 - 2.5, Y + H - 1, 8, c.mist, 2, true);
+      if (w.kind === W_FREE && !foc && w !== cur) outline(g, x1 + 2.5, Y + 1, x2 - 2.5, Y + H - 1, 8, c.line, 2, false);
+      if (w.a === m.nextStart && !foc) outline(g, x1 + 3, Y + 1.5, x2 - 3, Y + H - 1.5, 7, c.gold, 3, false);
+      if (foc) outline(g, x1 - 8.5, Y - 10, x2 + 8.5, Y + H + 10, 14, c.ink, 4, false);
+    });
+    m.main.forEach(function (w) {
+      if (!w.isStrict()) return;
+      var x1 = x(w.b), x2 = Math.max(x(w.a), x1 + 12);
+      if (w === f) {
+        rect(g, x1, Y - 14, x2, Y + H + 14, 4, c.gold);
+        outline(g, x1 - 8, Y - 22, x2 + 8, Y + H + 22, 8, c.ink, 4, false);
+      } else {
+        hatchRect(g, x1, Y - 14, x2, Y + H + 14, 4, false);
+        outline(g, x1, Y - 14, x2, Y + H + 14, 4, dtAlpha(c.mist, 0.9), 2, false);
+      }
+    });
+    m.wins.forEach(function (w) {
+      if (w.kind !== W_SOFT) return;
+      var x1 = x(w.b), x2 = x(w.a);
+      hatchRect(g, x1 + 1.5, Y + H + 18, x2 - 1.5, Y + H + 40, 4, true);
+      outline(g, x1 + 1.5, Y + H + 18, x2 - 1.5, Y + H + 40, 4, dtAlpha(c.mist, 0.42), 2, false);
+    });
+    // Labels in rows above the band, each tied to its start by a tick; prayers first, the night's marks after.
+    var n = m.names;
+    var marks = [
+      [n[0], m.fajr, 0, 0], [n[1], m.sunrise, 1, 0], [n[2], m.dhuhr, 0, 0], [n[3], m.asr, 1, 0],
+      [n[4], m.maghrib, 0, 0], [n[5], m.isha, 1, 0], [n[0], m.fajrNext, 0, 2],
+      [t.day('half'), m.half, 0, 1], [t.day('lastThird'), m.lastThird, 1, 1]
+    ];
+    var rowTop = [212, 268, 156, Y + H + 52], ticks = [];
+    var nx = x(m.now), showNow = m.now >= m.fajr && m.now <= m.fajrNext;
+    var nowS = t.day('nowAt', dtTm(m, m.now)), nowW = tw(g, nowS, 22, F_UI5) + 36;
+    var pc = Math.max(96 + nowW / 2, Math.min(1824 - nowW / 2, nx));
+    if (showNow) {
+      placed.push(box(pc - nowW / 2 - 8, 492, pc + nowW / 2 + 8, 552));
+      ticks.push(box(nx - 5, Y + H, nx + 5, 500));
+    }
+    var calls = [['sunrise', 'c.sunrise'], ['zenith', 'c.zenith'], ['yellow', 'c.yellow']];
+    calls.forEach(function (cl) {
+      var w = byId(m, cl[0]), cx = (x(w.a) + x(w.b)) / 2;
+      var cw = Math.max(tw(g, t.day(cl[1]), 26, F_UI5), tw(g, dtRange(m, w.a, w.b), 22, F_UI4));
+      var end = cl[0] === 'sunrise' && cx > 1700;
+      placed.push(end ? box(1824 - cw - 12, 586, 1836, 660) : box(cx - cw / 2 - 12, 586, cx + cw / 2 + 12, 660));
+      ticks.push(box(cx - 5, Y + H + 14, cx + 5, 580));
+    });
+    var D = fDisp();
+    marks.forEach(function (mk) {
+      var nm = mk[0], tt = mk[1], row = mk[2], cls = mk[3], px = x(tt), night = cls === 1, next = tt === m.nextStart;
+      var time = dtTm(m, tt);
+      var nw = night ? tw(g, nm, 24, F_UI4) : tw(g, nm, 36, D), tot = nw + 12 + tw(g, time, 24, F_UI4);
+      var rows = night ? [row, 1 - row, 3, 2] : [row, 1 - row, 2];
+      var sides = cls === 2 ? [true, false] : [false, true];
+      var top = rowTop[row], right = cls === 2 ? px + tot : px, bandTop = night ? Y + H : Y;
+      var bx = null, tick = null, below = false, i, j, q, clear;
+      search:
+      for (i = 0; i < sides.length; i++) for (j = 0; j < rows.length; j++) {
+        var r = rows[j], tp = rowTop[r], rt = sides[i] ? px + tot : px;
+        var b = box(rt - tot - 14, tp, rt + 14, tp + 46);
+        var k = r === 3 ? box(px - 5, Y + H, px + 5, tp) : box(px - 5, tp + 46, px + 5, bandTop);
+        clear = fits(placed, b);
+        for (q = 0; q < ticks.length; q++) if (hits(ticks[q], b)) clear = false;
+        for (q = 0; q < placed.length; q++) if (hits(placed[q], k)) clear = false;
+        if (clear) { top = tp; right = rt; bx = b; tick = k; below = r === 3; break search; }
+      }
+      // Last resort below the band: step past whatever holds the place, joined to the tick by an elbow.
+      var elbow = -1;
+      if (!bx && night) {
+        var tp3 = rowTop[3], tries = [], blocks = placed.concat(ticks), best = 1e9;
+        blocks.forEach(function (o) { if (o.t < tp3 + 46 && o.b > tp3) { tries.push(o.l - 18); tries.push(o.r + 18 + tot); } });
+        tries.forEach(function (rt) {
+          var b = box(rt - tot - 14, tp3, rt + 14, tp3 + 46), ok = fits(placed, b), cx;
+          for (var z = 0; z < ticks.length; z++) if (hits(ticks[z], b)) ok = false;
+          cx = (b.l + b.r) / 2;
+          if (ok && Math.abs(cx - px) < best) {
+            best = Math.abs(cx - px);
+            top = tp3; right = rt; bx = b; tick = box(cx - 5, Y + H, cx + 5, tp3); below = true;
+            elbow = rt > px ? b.l + 10 : b.r - 10;
+          }
+        });
+      }
+      if (!bx) {
+        bx = box(right - tot - 14, top, right + 14, top + 46);
+        tick = box(px - 5, top + 46, px + 5, bandTop);
+      }
+      placed.push(bx);
+      ticks.push(tick);
+      var col = next ? c.gold : night ? c.mist : c.ink;
+      if (night) txt(g, nm, right, top + 30, 24, F_UI4, col, 'R');
+      else txt(g, nm, right, top + 36, 36, D, col, 'R');
+      txt(g, time, right - nw - 12, top + 34, 24, F_UI4, next ? c.gold : c.mist, 'R');
+      var lc = next ? c.gold : night ? dtAlpha(c.mist, 0.6) : c.line;
+      if (elbow >= 0) {
+        line(g, px, Y + H, px, Y + H + 9, lc, 2, true);
+        line(g, px, Y + H + 9, elbow, Y + H + 9, lc, 2, true);
+        line(g, elbow, Y + H + 9, elbow, top + 4, lc, 2, true);
+      } else if (below) line(g, px, Y + H, px, top + 4, lc, 2, true);
+      else line(g, px, top + 46, px, bandTop, lc, 3, night);
+    });
+    // Now: a line across the band; the window names drawn over it keep a clear ground of their own
+    if (showNow) line(g, nx, Y - 22, nx, 500, c.ink, 4, false);
+    m.main.forEach(function (w) {
+      if (w.kind === W_STRICT) return;
+      var s = t.day('s.' + w.id), x1 = x(w.b), x2 = x(w.a);
+      if (s.indexOf('s.') === 0 || tw(g, s, 24, F_UI4) + 24 >= x2 - x1) return;
+      var foc = w === f && !w.isStrict(), bold = foc || w === cur, cx = (x1 + x2) / 2, sw = tw(g, s, 24, bold ? F_UI6 : F_UI4);
+      if (showNow && Math.abs(nx - cx) < sw / 2 + 12) {
+        var ground = foc ? c.gold : w === cur ? c.cur : w.kind === W_NEED ? c.l800 : c.l700;
+        if (w.kind === W_FREE && !foc && w !== cur) {
+          rect(g, cx - sw / 2 - 10, Y + H / 2 - 20, cx + sw / 2 + 10, Y + H / 2 + 20, 8, c.l950);
+          ground = c.l800_60;
+        }
+        rect(g, cx - sw / 2 - 10, Y + H / 2 - 20, cx + sw / 2 + 10, Y + H / 2 + 20, 8, ground);
+      }
+      var ink = foc ? c.l900 : w === cur ? c.curText : w.kind === W_NEED ? c.mist : c.ink;
+      txt(g, s, cx, Y + H / 2 + 9, 24, bold ? F_UI6 : F_UI4, ink, 'C');
+    });
+    // Callouts for the three short windows
+    calls.forEach(function (cl) {
+      var w = byId(m, cl[0]), cx = (x(w.a) + x(w.b)) / 2, end = cl[0] === 'sunrise' && cx > 1700;
+      line(g, cx, Y + H + 14, cx, 580, dtAlpha(c.mist, 0.7), 2, false);
+      txt(g, t.day(cl[1]), end ? 1824 : cx, 616, 26, F_UI5, c.ink, end ? 'R' : 'C');
+      txt(g, dtRange(m, w.a, w.b), end ? 1824 : cx, 650, 22, F_UI4, c.mist, end ? 'R' : 'C');
+    });
+    if (showNow) {
+      rect(g, pc - nowW / 2, 500, pc + nowW / 2, 544, 22, c.ink);
+      txt(g, nowS, pc, 530, 22, F_UI5, c.l900, 'C');
+    }
+    // The window now (or the one picked) and, at the panel's end, the forbidden time now or next.
+    var p = f || cur || m.main[0];
+    rect(g, 96, 712, 1824, 944, 24, c.l800);
+    txt(g, t.day(p.id), 1776, 792, 52, D, f && f !== cur ? c.gold : c.ink, 'R');
+    var rg = dtRange(m, p.a, p.b);
+    txt(g, rg, 1776, 846, 30, F_UI4, c.ink, 'R');
+    if (p === cur) txt(g, t.day('left', dtDur(m.now, p.b)), 1776 - tw(g, rg, 30, F_UI4) - 24, 846, 26, F_UI4, c.mist, 'R');
+    txt(g, t.day(p.id + '.why'), 1776, 894, 26, F_UI4, c.mist, 'R');
+    if (f) evidence(g, p.id, 900, 742, 780, 28, false);
+    else restrictionLine(g, m, 900, 846, 'R');
+  }
+
+  // ---- the day as a half circle
+
+  function drawHalf(g, m, placed) {
+    var c = DT_C, CX = 960, BASE = 862, R = 520, RW = 64, span = m.fajrNext - m.fajr, D = fDisp();
+    function cv(tt, r) {
+      var ph = (tt - m.fajr) / span * Math.PI;
+      return [CX + r * Math.cos(ph), BASE - r * Math.sin(ph)];
+    }
+    var f = dt.focus >= 0 ? m.main[dt.focus] : null, ci = dtCurrentMain(m), cur = ci >= 0 ? m.main[ci] : null;
+    line(g, CX - R - 70, BASE + 4, CX + R + 70, BASE + 4, c.line, 2, false);
+    ring(g, m, cv, R, RW, f);
+    // The windows that need a word say it on the ring itself, so no legend is needed.
+    m.main.forEach(function (w) {
+      if (w.kind !== W_NEED && w.kind !== W_FREE) return;
+      var ink = w === f ? c.l900 : w === cur ? c.curText : w.kind === W_NEED ? c.mist : c.ink;
+      // The now dot keeps its place: the word takes the longer stretch of its window on either side of it.
+      var at = w;
+      if (w.has(m.now)) {
+        var pad = 30 * span / (Math.PI * R);
+        at = m.now - w.a > w.b - m.now ? new Win(w.id, w.a, m.now - pad, w.kind) : new Win(w.id, m.now + pad, w.b, w.kind);
+      }
+      ringWord(g, cv, at, R, t.day('s.' + w.id), ink, w === f || w === cur ? F_UI6 : F_UI4);
+    });
+    nowDot(g, m, cv, R);
+    // Each time gets a tick outside the ring and its label beside it; a label in the way slides along the arc
+    // (then a step further out) to the nearest free place, with a leader to its tick.
+    var n = m.names;
+    var marks = [
+      [n[0], m.fajr, false], [n[1], m.sunrise, false], [n[2], m.dhuhr, false], [n[3], m.asr, false],
+      [n[4], m.maghrib, false], [n[5], m.isha, false], [n[0], m.fajrNext, false],
+      [t.day('half'), m.half, true], [t.day('lastThird'), m.lastThird, true]
+    ];
+    var edge = R + RW / 2, base = edge + 36, perDeg = span / 180;
+    var shifts = [0, 3, -3, 6, -6, 9, -9, 12, -12, 16, -16, 20, -20, 25, -25];
+    function labelBox(x0, top, anchor, name, time, night) {
+      var w = Math.max(night ? tw(g, name, 26, F_UI4) : tw(g, name, 38, D), tw(g, time, 26, F_UI4));
+      var l = anchor === 'C' ? x0 - w / 2 : anchor === 'S' ? x0 : x0 - w;
+      return box(l - 22, top, l + w + 22, top + 78);
+    }
+    marks.forEach(function (mk) {
+      var nm = mk[0], tt = mk[1], night = mk[2], next = tt === m.nextStart, col = next ? c.gold : c.ink, time = dtTm(m, tt);
+      var t1 = cv(tt, edge + 18), t2 = cv(tt, edge + 30);
+      // The two Fajrs sit at the ring's ends, which mark them already.
+      if (tt !== m.fajr && tt !== m.fajrNext) line(g, t1[0], t1[1], t2[0], t2[1], next ? c.gold : c.mist, 4, false);
+      var bx = null, first = null, lx = 0, ly = 0, lift = 0, anchor = 'C';
+      search:
+      for (var k = 0; k < 3; k++) for (var i = 0; i < shifts.length; i++) {
+        var ta = Math.max(m.fajr, Math.min(m.fajrNext, tt + shifts[i] * perDeg));
+        var ph = (ta - m.fajr) / span * Math.PI, co = Math.cos(ph);
+        var an = Math.abs(co) < 0.2 ? 'C' : co > 0 ? 'S' : 'E';
+        var p = cv(ta, base + k * 40), y = Math.min(p[1] - Math.sin(ph) * 62, BASE - 30) - 40;
+        var b = labelBox(p[0], y, an, nm, time, night);
+        if (!first) { first = b; lx = p[0]; ly = y; anchor = an; }
+        if (fits(placed, b) && clearOfRing(b, CX, BASE, edge + 10)) {
+          bx = b; lx = p[0]; ly = y; anchor = an;
+          lift = shifts[i] === 0 && k === 0 ? 0 : 1;
+          break search;
+        }
+      }
+      if (!bx) bx = first;
+      placed.push(bx);
+      if (lift) {
+        var ex = Math.max(bx.l + 18, Math.min(bx.r - 18, t2[0])), ey = Math.max(bx.t + 6, Math.min(bx.b - 6, t2[1]));
+        var dx = ex - t2[0], dy = ey - t2[1], len = Math.sqrt(dx * dx + dy * dy);
+        if (len > 12) {
+          var k2 = (len - 8) / len;
+          line(g, t2[0], t2[1], t2[0] + dx * k2, t2[1] + dy * k2, next ? c.gold : dtAlpha(c.mist, 0.7), 3, false);
+        }
+      }
+      // A name above its time; 'S' grows toward the end side from x, 'E' toward the start, 'C' centred.
+      var al = anchor === 'C' ? 'C' : anchor === 'S' ? 'L' : 'R';
+      if (night) txt(g, nm, lx, ly + 26, 26, F_UI4, c.mist, al);
+      else txt(g, nm, lx, ly + 38, 38, D, col, al);
+      txt(g, time, lx, ly + 72, 26, F_UI4, col === c.gold ? col : c.mist, al);
+    });
+    // The middle says one thing big: at rest, the window now and how long it has left; with a window picked,
+    // that window and why. Under it, one line for the forbidden time now or next.
+    if (!f) {
+      var w = cur || m.main[0];
+      txt(g, t.day('nowAt', dtTm(m, m.now)), CX, 470, 26, F_UI4, c.mist, 'C');
+      txt(g, t.day(w.id), CX, 548, 56, D, c.ink, 'C');
+      txt(g, dtDur(m.now, w.b), CX, 676, 120, fNum(), c.ink, 'C');
+      txt(g, t.day('leftUntil', dtTm(m, w.b)), CX, 726, 28, F_UI4, c.mist, 'C');
+      restrictionLine(g, m, CX, 806, 'C');
+    } else {
+      txt(g, dtRange(m, f.a, f.b), CX, 470, 26, F_UI4, c.mist, 'C');
+      txt(g, t.day(f.id), CX, 548, 56, D, c.gold, 'C');
+      var h = para(g, t.day(f.id + '.why'), CX + 380, 572, 760, 26, F_UI4, c.mist, true);
+      evidence(g, f.id, CX + 380, 572 + h + 22, 760, 30, true);
+    }
+  }
+
+  // ---- one prayer at a time
+
+  function segName(w) {
+    if (w.id === 'asr' || w.id === 'isha') return t.day('chosen');
+    if (w.id === 'ishaNeed') return t.day('need');
+    if (w.id === 'yellow') return t.day('needForbidden');
+    return t.day(w.id);
+  }
+
+  function drawTurn(g, m, placed) {
+    var c = DT_C, p = m.pages[dt.page], CX = 960, BASE = 600, R = 372, RW = 72, D = fDisp();
+    function cv(tt, r) {
+      var ph = (tt - p.a) / (p.b - p.a) * Math.PI;
+      return [CX + r * Math.cos(ph), BASE - r * Math.sin(ph)];
+    }
+    var inNow = dt.page === m.nowPage, pageIndex = dt.page;
+    g.save();
+    var px = rtl ? CX : 1920 - CX, ang = (rtl ? dt.turnAngle : -dt.turnAngle) * Math.PI / 180;
+    g.translate(px, BASE); g.rotate(ang); g.translate(-px, -BASE);
+    g.globalAlpha = dt.turnAlpha;
+    line(g, CX - R - 90, BASE + 4, CX + R + 90, BASE + 4, c.line, 2, false);
+    var gap = (p.b - p.a) / 240;
+    p.segs.forEach(function (w) {
+      var a = Math.max(w.a, p.a), b = Math.min(w.b, p.b), cur = inNow && w.has(m.now);
+      if (w.isStrict()) {
+        strokeCurve(g, cv, a, b, R, RW, dtAlpha(c.mist, 0.94));
+        strokeCurve(g, cv, a, b, R, RW - 4, c.hatch);
+        if (w.kind === W_NEED) strokeCurve(g, cv, a + gap, b - gap, R + RW / 2 + 8, 3, c.mist, true);
+        return;
+      }
+      var col = cur ? c.cur : w.kind === W_FREE ? c.l800_60 : w.kind === W_NEED ? c.l800 : c.l700;
+      strokeCurve(g, cv, a + gap, b - gap, R, RW, col);
+      if (w.kind === W_NEED && !cur) {
+        strokeCurve(g, cv, a + gap, b - gap, R + RW / 2 - 1, 2, c.mist, true);
+        strokeCurve(g, cv, a + gap, b - gap, R - RW / 2 + 1, 2, c.mist, true);
+      }
+      if (w.kind === W_FREE) {
+        strokeCurve(g, cv, a + gap, b - gap, R + RW / 2 - 1, 2, c.line);
+        strokeCurve(g, cv, a + gap, b - gap, R - RW / 2 + 1, 2, c.line);
+      }
+    });
+    if (p.soft) {
+      var r0 = R - RW / 2 - 24, edgeC = dtAlpha(c.mist, 0.5);
+      strokeCurve(g, cv, p.soft.a, p.soft.b, r0, 20, c.hatchSoft);
+      strokeCurve(g, cv, p.soft.a, p.soft.b, r0 - 10, 2, edgeC);
+      strokeCurve(g, cv, p.soft.a, p.soft.b, r0 + 10, 2, edgeC);
+    }
+    // Each mark crosses the ring; its label sits outside, sliding along the arc when something is in the way.
+    var perDeg = (p.b - p.a) / 180, edge = R + RW / 2, shifts = [0, 4, -4, 8, -8, 12, -12, 18, -18, 24, -24, 32, -32];
+    p.marks.forEach(function (tt, i) {
+      var q1 = cv(tt, R - RW / 2), q2 = cv(tt, edge + 18);
+      line(g, q1[0], q1[1], q2[0], q2[1], c.ink, 3, false);
+      var mn = p.markNames[i], mt = dtTm(m, tt), w = Math.max(tw(g, mn, 28, F_UI5), tw(g, mt, 26, F_UI4));
+      var bx = null, first = null, lx = 0, ly = 0, al = 'C', moved = false;
+      search:
+      for (var k = 0; k < 3; k++) for (var j = 0; j < shifts.length; j++) {
+        var ta = Math.max(p.a, Math.min(p.b, tt + shifts[j] * perDeg));
+        var ph = (ta - p.a) / (p.b - p.a) * Math.PI, co = Math.cos(ph);
+        var a2 = Math.abs(co) < 0.25 ? 'C' : co > 0 ? 'L' : 'R';
+        var ql = cv(ta, edge + 40 + k * 36), top = ql[1] - 36 - Math.sin(ph) * 24;
+        var l = a2 === 'C' ? ql[0] - w / 2 : a2 === 'L' ? ql[0] : ql[0] - w;
+        var bb = box(l - 16, top, l + w + 16, top + 70);
+        if (!first) { first = bb; lx = ql[0]; ly = top; al = a2; }
+        if (fits(placed, bb) && clearOfRing(bb, CX, BASE, edge + 8)) {
+          bx = bb; lx = ql[0]; ly = top; al = a2; moved = shifts[j] !== 0 || k !== 0;
+          break search;
+        }
+      }
+      if (!bx) bx = first;
+      placed.push(bx);
+      if (moved) {
+        var ex = Math.max(bx.l + 18, Math.min(bx.r - 18, q2[0])), ey = Math.max(bx.t + 6, Math.min(bx.b - 6, q2[1]));
+        var dx = ex - q2[0], dy = ey - q2[1], len = Math.sqrt(dx * dx + dy * dy);
+        if (len > 12) {
+          var k2 = (len - 8) / len;
+          line(g, q2[0], q2[1], q2[0] + dx * k2, q2[1] + dy * k2, dtAlpha(c.mist, 0.7), 3, false);
+        }
+      }
+      txt(g, mn, lx, ly + 28, 28, F_UI5, c.ink, al);
+      txt(g, mt, lx, ly + 60, 26, F_UI4, c.mist, al);
+    });
+    txt(g, pageIndex === 1 ? m.names[1] : p.name, CX + R, BASE + 50, 34, D, c.ink, 'C');
+    txt(g, dtTm(m, p.a), CX + R, BASE + 82, 26, F_UI4, c.mist, 'C');
+    txt(g, p.endName, CX - R, BASE + 50, 34, D, c.mist, 'C');
+    txt(g, dtTm(m, p.b), CX - R, BASE + 82, 26, F_UI4, c.mist, 'C');
+    if (inNow) nowDot(g, m, cv, R);
+    var next = pageIndex === m.nowPage + 1, room = 2 * (R - RW / 2) - 96, size;
+    if (inNow) {
+      // The prayer now: its name, then the time its window has left, big, inside the arc.
+      var cw = p.segs[0];
+      p.segs.forEach(function (w) { if (w.has(m.now)) cw = w; });
+      size = Math.min(76, 76 * room / tw(g, p.name, 76, D));
+      txt(g, p.name, CX, 414, size, D, c.ink, 'C');
+      txt(g, dtDur(m.now, cw.b), CX, 526, 88, fNum(), c.ink, 'C');
+      txt(g, t.day('nowAt', dtTm(m, m.now)) + t.sep() + t.day('leftUntil', dtTm(m, cw.b)), CX, 570, 26, F_UI4, c.mist, 'C');
+    } else {
+      size = Math.min(96, 96 * room / tw(g, p.name, 96, D));
+      txt(g, p.name, CX, 470, size, D, next ? c.gold : c.ink, 'C');
+      txt(g, dtRange(m, p.a, p.b), CX, 522, 32, F_UI4, c.ink, 'C');
+      txt(g, pageIndex < m.nowPage ? t.day('passed') : t.in(dtDur(m.now, p.a)), CX, 560, 26, F_UI4, c.mist, 'C');
+    }
+    // The period's windows
+    var rows = p.segs.map(function (w) {
+      return [w.isStrict() ? W_STRICT : w.kind, segName(w), withSource(t.day(w.id + '.why'), w.id),
+        dtRange(m, Math.max(w.a, p.a), Math.min(w.b, p.b)), inNow && w.has(m.now), w.id];
+    });
+    if (p.soft) rows.push([W_SOFT, t.day(p.soft.id), withSource(t.day(p.soft.id + '.why'), p.soft.id), dtRange(m, p.soft.a, p.soft.b), false, p.soft.id]);
+    if (p.extra) rows.push([W_FREE, p.extra[0], withSource(p.extra[1], 'lastThird'), p.extra[2], false, 'lastThird']);
+    var yy = 716;
+    if (rows.length === 1) {
+      // One window only: the arc already shows it and its times, so say why and give the hadith itself.
+      txt(g, t.day(p.segs[0].id + '.why'), CX, 744, 28, F_UI4, c.ink, 'C');
+      evidence(g, rows[0][5], CX + 420, 770, 840, 30, true);
+      rows = [];
+    }
+    rows.forEach(function (r) {
+      swatch(g, r[0], 1660, yy + 31, 44, 26);
+      txt(g, r[1], 1600, yy + 41, 28, F_UI5, c.ink, 'R');
+      // The reason keeps clear of the times: smaller (to the 20px floor), then on two lines.
+      var why = r[2], whyRoom = 1200 - 260 - tw(g, r[3], 26, F_UI4) - 40, sz = 24;
+      while (sz > 20 && tw(g, why, sz, F_UI4) > whyRoom) sz -= 1;
+      if (tw(g, why, sz, F_UI4) <= whyRoom) txt(g, why, 1200, yy + 40, sz, F_UI4, c.mist, 'R');
+      else para(g, why, 1200, yy + 6, whyRoom, 20, F_UI4, c.mist);
+      txt(g, r[3], 260, yy + 40, 26, F_UI4, r[4] ? c.ink : c.mist, 'L');
+      line(g, 260, yy + 62, 1660, yy + 62, dtAlpha(c.ink, 0.08), 2, false);
+      yy += 62;
+    });
+    g.restore();
+    // Tabs, one per prayer: the shown one in gold (it holds the remote), a dot on the current one
+    var total = 0, ws = [];
+    m.pages.forEach(function (pg, i) {
+      ws[i] = 48 + tw(g, pg.tab, 24, F_UI4) + (i === m.nowPage ? 20 : 0);
+      total += ws[i] + (i > 0 ? 12 : 0);
+    });
+    var right = 960 + total / 2;
+    m.pages.forEach(function (pg, i) {
+      var l = right - ws[i], sel = i === dt.page, tx = right - 24;
+      if (sel) {
+        rect(g, l, 916, right, 968, 26, c.gold);
+        outline(g, l - 7, 909, right + 7, 975, 33, c.ink, 4, false);
+      }
+      if (i === m.nowPage) {
+        g.fillStyle = sel ? c.l900 : c.ink;
+        g.beginPath(); g.arc(X(tx - 5), 942, 5, 0, Math.PI * 2); g.fill();
+        tx -= 20;
+      }
+      txt(g, pg.tab, tx, 950, 24, sel ? F_UI5 : F_UI4, sel ? c.l900 : c.mist, 'R');
+      right = l - 12;
+    });
   }
 
   // ---------------------------------------------------------------- Settings (SettingsActivity)
@@ -3092,6 +4073,7 @@
       // The card outlived its prayer (the call took over, or the time passed).
       if (home.card && Text.secondsUntil(home.cardFor, nowMs) === 0) dismissReminder();
     } else if (screen === day) renderDay(force === true);
+    else if (screen === dt) renderDayTimes();
     else if (screen === allv) renderAll();
     watchTick(nowMs);
     if (!dream.on && !offv.on && Radio.wanted && screen !== now && nowMs - lastInput >= IDLE_MS) showDream();
@@ -3147,6 +4129,7 @@
     if (ch.on) return chooserKey(k);
     if (screen === home) homeKey(k);
     else if (screen === day) dayKey(k);
+    else if (screen === dt) dayTimesKey(k);
     else if (screen === set) settingsKey(k);
     else if (screen === now) nowKey(k);
     else if (screen === allv) allKey(k);
@@ -3284,6 +4267,8 @@
     }
     if (+p.idle > 0) { IDLE_MS = +p.idle * 1000; lastInput = Date.now(); note('idle time ' + p.idle + ' s'); }
     if (p.set) applySettings(String(p.set));
+    // The day in detail's look (0 half circle, 1 one prayer at a time, 2 day band), for tools/sweep.ps1.
+    if (p.look != null && p.look !== '') S.dayShape = Math.max(0, Math.min(2, +p.look | 0));
     if (p.call != null && p.call !== '') {
       var hidden = relaunch && document.hidden;
       if (PS.activate) PS.activate();
@@ -3291,6 +4276,7 @@
       return;
     }
     if (p.open === 'day') openDay();
+    else if (p.open === 'daytimes') openDayTimes();
     else if (p.open === 'settings') openSettings();
     else if (p.open === 'apps') show('apps');
     else if (p.open === 'radio') { if (screen !== home) show('home'); openRadioCard(); }
@@ -3323,7 +4309,9 @@
     if (p.at && !isNaN(Date.parse(p.at))) {
       home.shift = Date.parse(p.at) - Date.now();
       home.day = null;
-      if (screen !== home) show('home');
+      // With open=, that screen at the moved clock (the day in detail follows it); otherwise Home.
+      if (p.open) show(nameOf(screen));
+      else if (screen !== home) show('home');
       tick(true);
     }
     // test=dim: the dim screen now, without starting the radio (test=dream starts it); with at=, at that moment.
