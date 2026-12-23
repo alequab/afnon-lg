@@ -34,7 +34,8 @@ From Afnon's `tcl-live` branch (alequab's fork, faf8336), which now has egyjs's 
 - The radio card dims Home behind it; the focus ring shows on plaster cards; buttons' rings no longer touch.
 - Night mode: brighter gold and small text, an edge round the current window in the day in detail, and an outline on
   switches. An "off" switch has an outline by day too.
-- Long names shrink before they are cut, and a list longer than eight rows says where the focus is.
+- The dim screen's words in night mode are clearer (4.5:1 or more on black).
+- Long names shrink, then take a second line on a favourite, before they are cut. Nothing is smaller than 20px. A list longer than eight rows says where the focus is.
 
 ## [1.5.0] - 2026-12-23
 

@@ -197,7 +197,7 @@ Works on LG TVs with webOS 5 or newer, **rooted** with [Homebrew Channel](https:
   with Screen off while listening.
 - **Night mode** on every screen, app icons dimmed too.
 - **Arabic, English and Indonesian**, Western or Eastern digits, 12 or 24 hours. English is spelled the American way for
-  a city in the United States. In Indonesian, the day in detail and the hadiths are still in English.
+  a city in the United States.
 - **The TV's Home:** the Home key opens the launcher (no LG bar), and Back on Home lists the open apps to close
   them, one or all.
 - **LG's ads and tracking off:** while the launcher is Home, LG's ad services, viewing tracking (LivePlus),

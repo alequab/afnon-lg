@@ -780,7 +780,7 @@
 
   /** A day-in-detail string; each %s is filled in turn from the arguments, in this screen's digits. */
   T.day = function (key) {
-    var v = DAY[key], s = v ? v[this.ar ? 0 : 1] : key, args = Array.prototype.slice.call(arguments, 1), i = 0;
+    var v = DAY[key], s = this.lang === 'id' && DAY_ID[key] || (v ? v[this.ar ? 0 : 1] : key), args = Array.prototype.slice.call(arguments, 1), i = 0;
     return this.d(s.replace(/%s/g, function () { return args[i++]; }));
   };
 
@@ -1032,11 +1032,43 @@
   var ID_CITIES = { 'Cairo': 'Kairo', 'Alexandria': 'Iskandariah', 'Jerusalem': 'Yerusalem', 'Damascus': 'Damaskus',
     'Baghdad': 'Bagdad', 'Kuwait City': 'Kota Kuwait', 'Singapore': 'Singapura' };
 
+  /** The day in detail (DAY), by key; a key left out (the hadiths, in Arabic) is the same as in English. */
+  var DAY_ID = {
+    "title": "Rincian hari ini", "open": "Rincian",
+    "fajr": "Waktu Subuh", "fajr.why": "Dari terbit fajar sadik sampai matahari terbit",
+    "afterFajr": "Terlarang setelah Subuh", "afterFajr.why": "Tidak ada salat sunah setelah Subuh sampai matahari terbit",
+    "sunrise": "Terlarang saat matahari terbit",
+    "sunrise.why": "Dari terbit sampai matahari setinggi tombak · ≈ 15 mnt, perkiraan Ibnu Utsaimin",
+    "duha": "Duha", "duha.why": "Tidak ada salat wajib; salat sunah boleh",
+    "zenith": "Terlarang saat istiwa",
+    "zenith.why": "Saat matahari tepat di puncak sampai tergelincir · ≈ 10 mnt, perkiraan Ibnu Utsaimin",
+    "dhuhr": "Waktu Zuhur", "dhuhr.why": "Dari matahari tergelincir sampai masuk Asar",
+    "asr": "Asar · waktu ikhtiar", "asr.why": "Kerjakan sebelum matahari menguning",
+    "afterAsr": "Terlarang setelah Asar", "afterAsr.why": "Tidak ada salat sunah setelah Asar sampai matahari terbenam",
+    "yellow": "Asar · waktu darurat",
+    "yellow.why": "Waktu terlarang: menunda Asar sampai sini hanya karena uzur · mulai saat matahari setinggi tombak, ≈ 15 mnt",
+    "maghrib": "Waktu Magrib", "maghrib.why": "Dari matahari terbenam sampai hilang mega merah",
+    "isha": "Isya · waktu ikhtiar", "isha.why": "Sampai tengah malam",
+    "ishaNeed": "Isya · waktu darurat", "ishaNeed.why": "Tengah malam sampai Subuh: hanya karena uzur",
+    "s.duha": "Duha", "s.dhuhr": "Zuhur", "s.asr": "Ikhtiar", "s.maghrib": "Magrib", "s.isha": "Isya · ikhtiar",
+    "s.ishaNeed": "Darurat", "s.fajr": "Subuh",
+    "half": "Tengah malam", "lastThird": "Sepertiga akhir", "lastThird.row": "Sepertiga malam terakhir",
+    "lastThird.why": "Waktu salat malam", "c.sunrise": "Terbit", "c.zenith": "Istiwa", "c.yellow": "Menguning",
+    "sunUp": "Matahari naik", "yellowing": "Menguning", "zenithMark": "Istiwa", "pageDuha": "Terbit & Duha",
+    "chosen": "Waktu ikhtiar", "need": "Waktu darurat", "needForbidden": "Darurat · terlarang",
+    "left": "sisa %s", "until": "hingga %s", "from": "dari %s", "passed": "Sudah lewat", "nowAt": "Kini %s",
+    "leftUntil": "tersisa, hingga %s", "r.now": "Kini terlarang, %s, hingga %s", "r.next": "Tidak terlarang · berikutnya %s, %s",
+    "r.afterFajr": "setelah Subuh", "r.sunrise": "saat terbit", "r.zenith": "saat istiwa", "r.afterAsr": "setelah Asar",
+    "r.yellow": "saat menguning", "look0": "Setengah lingkaran", "look1": "Salat demi salat", "look2": "Pita hari",
+    "hintLook": "OK  Tampilan berikutnya: %s", "hintMoveLR": "◀ ▶  Pindah", "hintPrayer": "◀ ▶  Salat sebelum dan sesudahnya",
+    "hintBack": "Kembali  Jadwal hari ini", "hintNow": "Kembali  Kini", "hintDetails": "Rincian: waktu terlarang dan waktu ikhtiar"
+  };
+
   function say(s) { return function () { return s; }; }
   /**
    * Afnon's TextId.java (by cakarip), and the LG version's own strings in the same words: prayers and months as Kemenag
-   * and KBBI spell them. The day in detail, the fasting hadiths, What's new, the stations and the adhan voices stay in
-   * English, as there.
+   * and KBBI spell them. What's new, the stations and the adhan voices stay in English, as there. The hadiths' meanings are
+   * translated from the Arabic quoted in fastVirtue; the day in detail shows its hadiths in Arabic in every language.
    */
   var ID = {
     cityOf: function (c) { return ID_CITIES[c.en] || c.en; },
@@ -1125,7 +1157,7 @@
     sectionDisplay: say('Tampilan & bahasa'), sectionNews: say('Yang baru'), sectionUpdates: say('Pembaruan'),
     adjustTimeHelp: function (time) { return this.d('Hari ini ' + time + ' · dalam menit, hingga 30 lebih awal atau lebih lambat'); },
     newsVersion: function (v) { return 'Versi ' + this.version(v); },
-    preview: say('Asar hari ini dengan pengaturan ini'), location: say('Lokasi'), country: say('Negara'), region: say('Wilayah'),
+    preview: say('Asar dengan pengaturan ini'), location: say('Lokasi'), country: say('Negara'), region: say('Wilayah'),
     regions: function () { return ['Dunia Arab', 'Asia', 'Eropa', 'Amerika', 'Afrika', 'Oseania']; },
     locationHelp: function (lat, lng) {
       return this.d(Math.abs(lat).toFixed(2) + '° ' + (lat >= 0 ? 'LU' : 'LS') + ' · ' + Math.abs(lng).toFixed(2) + '° ' +
@@ -1147,6 +1179,24 @@
       return ['Ayyamul Bidh (13, 14, 15)', 'Zulhijah (1 sampai 8)', 'Hari Arafah', "Tasu'a", 'Asyura', 'Enam hari Syawal', 'Senin dan Kamis'];
     },
     fastValue: function (n, all) { return n === 0 ? 'Mati' : n === all ? 'Semua' : this.d(n + ' dari ' + all); },
+    fastDetail: function (kind, day) {
+      return { 1: this.d('Hari ke-' + day + ' dari 9, ditutup dengan Arafah'), 2: 'Bagi yang tidak berhaji', 3: 'Esoknya hari Asyura',
+        5: 'Enam hari, berurutan atau terpisah, sampai akhir Syawal' }[kind] || null;
+    },
+    fastVirtue: function (kind) {
+      return ['“Jika engkau berpuasa tiga hari dalam sebulan, berpuasalah pada tanggal 13, 14, dan 15.”',
+        '“Tidak ada amal pada hari-hari lain yang lebih utama daripada amal pada hari-hari ini.”',
+        '“Puasa hari Arafah, aku berharap kepada Allah agar menghapus dosa setahun sebelumnya dan setahun sesudahnya.”',
+        '“Jika aku masih hidup sampai tahun depan, sungguh aku akan berpuasa pada hari kesembilan.”',
+        '“Puasa hari Asyura, aku berharap kepada Allah agar menghapus dosa setahun sebelumnya.”',
+        '“Siapa yang berpuasa Ramadan lalu mengiringinya dengan enam hari Syawal, itu seperti puasa sepanjang masa.”',
+        '“Itulah hari aku dilahirkan, dan hari aku diutus, atau diturunkan wahyu kepadaku.”',
+        '“Amal-amal dihadapkan pada hari Senin dan Kamis, dan aku suka amalku dihadapkan saat aku berpuasa.”'][kind] || null;
+    },
+    fastSource: function (kind) { return kind === 0 || kind === 7 ? 'HR at-Tirmidzi' : kind === 1 ? 'HR al-Bukhari' : 'HR Muslim'; },
+    fastBoth: function (weekday) { return 'Bertepatan dengan ' + this.weekdays()[weekday] + ': satu puasa, dua niat'; },
+    fastBothSource: say('“Kebaikan bertemu kebaikan”: Ibnu Baz, Fatawa Nur ala al-Darb'),
+    qualityItem: function (height, bits) { return T.qualityItem.call(this, height, bits).replace('B/h', 'B/jam'); },
     fastLabel: say('PENGINGAT PUASA'), fastChip: say('Pengingat puasa'),
     fastName: function (kind, day) {
       return [day === 13 ? 'Ayyamul Bidh pertama' : day === 14 ? 'Ayyamul Bidh kedua' : 'Ayyamul Bidh terakhir', 'Puasa ' + day + ' Zulhijah',

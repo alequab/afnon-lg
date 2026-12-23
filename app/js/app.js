@@ -1079,7 +1079,7 @@
       home.cardBtns.forEach(function (b) { b.style.fontSize = px + 'px'; });
       px -= 0.5;
       // Each button: 44 of padding, 4 of border, its icon and the gap (38); 24 between them.
-    } while (px >= 18 && words + 3 * 86 + 2 * 24 > 720 - 2 * 38 - 4);
+    } while (px >= 20 && words + 3 * 86 + 2 * 24 > 720 - 2 * 38 - 4);
   }
   /** ◀▶ move along the three buttons (mirrored in Arabic); Back closes the card. */
   function radioCardKey(k) {
@@ -1269,7 +1269,7 @@
     atop.appendChild(icon('grid', 26, 2));
     all._count = el('span', null, atop);
     all._label = el('div', 'nm', all, t.allShort());
-    fit(all._label, 20, 18, mw - 28, '400 Xpx Alexandria');
+    fit(all._label, 20, 20, mw - 28, '400 Xpx Alexandria');
     all._ok = function () { show('apps'); };
     fillHomeApps();
   }
@@ -1281,9 +1281,20 @@
     // Every favourite in view: four are the design's 248px tiles, five and six share the same width, a step smaller each.
     var count = Math.max(FAV_SLOTS, favs.length), fw = (1064 - (count - 1) * 24) / count;
     home.favCount = Math.min(count, favs.length);
+    // A name too long for one line takes two, and then every icon in the row is a little smaller to make room.
+    var step = count - FAV_SLOTS, nameRoom = fw - 2 * (24 - 4 * step);
+    var two = !S.favIcons && favs.some(function (f) { return fontWidth(appName(f), 20, '500 Xpx Alexandria') > nameRoom - 1; });
+    if (document.fonts && document.fonts.status !== 'loaded' && !home.refill) {
+      home.refill = true;
+      // Measured in the fallback's letters until then: every tile again.
+      document.fonts.ready.then(function () {
+        home.favs.concat(home.more.slice(0, 5)).forEach(function (e) { e._key = null; });
+        fillHomeApps();
+      });
+    }
     for (i = 0; i < FAV_MAX; i++) {
       place(home.favs[i], 760 + Math.min(i, count - 1) * (fw + 24), 520, fw, 150);
-      appTile(home.favs[i], favs[i], 60, count);
+      appTile(home.favs[i], favs[i], two ? 48 : 60, count);
     }
     for (i = 0; i < 5; i++) appTile(home.more[i], more[i], 28, 0);
     var all = home.more[5];
@@ -1293,7 +1304,7 @@
   /** count: how many favourites share the row (0 for a More tile). */
   function appTile(e, a, size, count) {
     var icons = count > 0 && S.favIcons;
-    var id = a ? [a.id, appName(a), !!Apps.badIcon[a.id], count, icons].join('|') : '';
+    var id = a ? [a.id, appName(a), !!Apps.badIcon[a.id], count, icons, size].join('|') : '';
     if (e._key === id) return;
     e._key = id;
     e.textContent = '';
@@ -1306,20 +1317,24 @@
     if (count) e.style.paddingLeft = e.style.paddingRight = icons ? '0' : pad + 'px';
     // As icons only the name is in the hints.
     if (!icons) {
-      var name = appName(a), n = nameEl(e, 'nm' + (count ? ' nowrap' : ''), name);
-      if (count) {
+      var name = appName(a), room = (1064 - (count - 1) * 24) / count - 2 * pad;
+      var lines = count && fontWidth(name, 20, '500 Xpx Alexandria') > room - 1;
+      var n = nameEl(e, 'nm' + (lines ? ' two' : count ? ' nowrap' : ''), name);
+      if (lines) fitWord(n, name, 20, room, '500 Xpx Alexandria');
+      else if (count) {
         var px = (t.ar ? 30 : 28) - 2 * step;
         n.style.fontSize = '';
         e.style.setProperty('--fav', px + 'px');
-        fit(n, px, 20, (1064 - (count - 1) * 24) / count - 2 * pad, '500 Xpx Alexandria');
-      } else {
-        // A single long word ("Downloader") shrinks rather than being cut in the middle.
-        var word = name.split(' ').reduce(function (x, y) { return y.length > x.length ? y : x; }), ts = S.textSize / 100, mpx = 20 * ts;
-        while (mpx > 18 && fontWidth(word, mpx, '400 Xpx Alexandria') > (1064 - 5 * 20) / 6 - 29) mpx -= 0.5;
-        if (mpx !== 20 * ts) n.style.fontSize = mpx + 'px';
-      }
+        fit(n, px, 20, room, '500 Xpx Alexandria');
+      } else fitWord(n, name, 20, (1064 - 5 * 20) / 6 - 28, '400 Xpx Alexandria');
     }
     e._ok = function () { launchApp(a.id); };
+  }
+  /** A name on two lines: a long word ("Downloader") gives up the text-size step rather than being cut in the middle. */
+  function fitWord(n, name, px, room, font) {
+    var ts = S.textSize / 100, size = px * ts;
+    name.split(' ').forEach(function (w) { while (size > px && fontWidth(w, size, font) > room - 1) size = Math.max(px, size - 0.5); });
+    n.style.fontSize = size === px * ts ? '' : size + 'px';
   }
   /**
    * An app's name, at the tile's start in either script («YouTube» sits right in Arabic, under its icon); a Latin one
@@ -1556,10 +1571,14 @@
     fitCells();
   }
 
-  /** A cell's tag keeps to one line (SUHOOR and BERIKUT with their letter-spacing are the longest). */
+  /**
+   * A cell's tag keeps to one line (SUHOOR and BERBUKA are the longest): the text-size step goes first, down to 20px,
+   * then the space between its capitals.
+   */
   function fitTag(e) {
-    e.style.fontSize = '';
-    for (var px = 20 * S.textSize / 100; px > 16 && e.scrollWidth > e.clientWidth; px -= 0.5) e.style.fontSize = px + 'px';
+    e.style.fontSize = e.style.letterSpacing = '';
+    for (var px = 20 * S.textSize / 100 - 0.5; px >= 20 && e.scrollWidth > e.clientWidth; px -= 0.5) e.style.fontSize = px + 'px';
+    for (var gap = 0.18; !rtl && gap > 0 && e.scrollWidth > e.clientWidth; gap -= 0.02) e.style.letterSpacing = gap.toFixed(2) + 'em';
   }
 
   /** The six times share the largest size (44 to 30px) at which the widest of them, ص/م and all, fits its cell. */
@@ -2188,7 +2207,7 @@
       setText(day.qHint, t.facingLine(facing));
     }
     // One line, or it pushes the hint onto the button.
-    fit(day.direction, 24, 18, 400 - 2 * 32, '400 Xpx Alexandria');
+    fit(day.direction, 24, 20, 400 - 2 * 32, '400 Xpx Alexandria');
   }
 
   function dayKey(k) {
@@ -3622,7 +3641,7 @@
     for (var i = 0; i < SECTIONS; i++) set.nav.push(navItem(e, i));
     var pv = place(el('div', 'preview', e), 96, 1080 - 56 - 124);
     var pvLabel = el('div', 'mist nowrap pvl', pv, t.preview());
-    fit(pvLabel, 20, 18, 424 - 2 * 24, '400 Xpx Alexandria');
+    fit(pvLabel, 20, 20, 424 - 2 * 24, '400 Xpx Alexandria');
     set.previewValue = timeEl(pv, 'disp gold');
     set.previewValue.style.cssText = 'display:block;font-size:' + fs(36) + ';line-height:1.2;margin-top:6px';
     set.label = place(el('div', 'mist caps', e), 640, 56);

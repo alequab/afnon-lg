@@ -89,7 +89,8 @@ html.night {
   --card-bg: #221D16; --card-fg: #A99C80; --card-line: rgba(146,124,70,0.5); --card-btn-line: rgba(143,135,122,0.35);
   /* The card's label and secondary words at 4.6-4.8:1 on its #221D16 (were 3.5 and 2.9:1). */
   --card-lbl: #9B8752; --card-sub: #8C8679;
-  --dream-ink: #6A655C; --dream-dim: #5F5A52; --dream-next: #75684A; --dream-line: rgba(146,124,70,0.28);
+  /* On black: 5.2, 4.7 and 5.1:1 (the fork's #6A655C, #5F5A52 and #75684A were 3.6, 3.1 and 3.8:1). */
+  --dream-ink: #847E73; --dream-dim: #7B766C; --dream-next: #8A7B57; --dream-line: rgba(146,124,70,0.28);
   --lattice: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cg fill='none' stroke='rgba(146,124,70,0.06)' stroke-width='1.5'%3E%3Crect x='28' y='28' width='40' height='40'/%3E%3Crect x='28' y='28' width='40' height='40' transform='rotate(45 48 48)'/%3E%3Cpath d='M0 48H20M76 48H96M48 0V20M48 76V96'/%3E%3C/g%3E%3C/svg%3E");
 }
 
@@ -257,6 +258,9 @@ html.night .radio { background: var(--lapis8); }
 .favtile::after, .moretile::after { border-radius: 28px; }
 .favtile { padding: 22px 24px; }
 .favtile .nm { margin-top: auto; font-size: calc(var(--fav, 30px) * var(--ts)); font-weight: 500; line-height: 1.25; }
+/* A name on two lines, under a 48px icon. */
+.favtile .nm.two, .moretile .nm { overflow-wrap: break-word; }
+.favtile .nm.two { font-size: calc(20px * var(--ts)); line-height: 1.25; max-height: 2.5em; overflow: hidden; padding-bottom: 0.25em; margin-bottom: -0.25em; }
 /* Favourites as icons only: the icon alone, larger, in the middle. */
 .favtile.icononly { align-items: center; justify-content: center; }
 /* 112px tall: a 28px icon over two lines of name (14 + 28 + 2 × 26 + 14). */
