@@ -31,7 +31,7 @@
 
 ![الشاشة الرئيسية](docs/screenshots/home-ar.png)
 
-**أفنون من إنشاء [egyjs](https://github.com/egyjs)**:
+**أفنون من إنشاء [egyjs](https://github.com/egyjs)**: &rlm;
 [egyjs/afnon-android-tv-launcher](https://github.com/egyjs/afnon-android-tv-launcher). التصميم والمزايا منه،
 وهذا المستودع ينقلها إلى تلفازات LG بالرخصة نفسها (MIT). شكرًا لـ egyjs.
 يتولّى [alequab](https://github.com/alequab) صيانة هذا النقل، فأبلغ عن مشكلات تلفاز LG
@@ -111,7 +111,7 @@ powershell -ExecutionPolicy Bypass -File tools\install-tv.ps1 -Tv <TV IP>
 **بعد ذلك** يتحدّث التلفاز وحده من [إصدارات هذا المستودع](https://github.com/alequab/afnon-lg/releases)
 مرة في اليوم، ولا حاجة إلى الحاسوب.
 
-**إن كان عندك نسخة المتجر من أفنون LG** (`tv.afnon.lg`) فاحذفها بعد التثبيت، وإلا رُفع الأذان مرتين.
+**إن كان عندك نسخة المتجر من أفنون LG**&rlm; (`tv.afnon.lg`) فاحذفها بعد التثبيت، وإلا رُفع الأذان مرتين.
 
 **لإرجاع شاشة LG الرئيسية** حتى إعادة التشغيل التالية: &lrm;`/var/lib/webosbrew/init.d/90-afnon-launcher lg-home`&lrm;، ولإبقائها
 دائمًا: `touch /var/lib/afnon-launcher/no-home`. ولإبقاء خدمات LG تعمل مع بقاء المشغّل شاشةً رئيسية:
