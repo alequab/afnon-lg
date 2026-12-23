@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.5.0] - 2026-12-23
 
 From Afnon's `day-times` branch (alequab's fork: 22c5bb4, 19d7fae, 6d5fecd, ca2e5ae, 7eb186a, 2f76799, 4c7e095, 54302de,
 c991195, 46ec7de) and its cities and Moroccan method.

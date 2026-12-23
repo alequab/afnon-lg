@@ -375,6 +375,13 @@
    */
   T.news = function () {
     if (this.ar) return [
+      ['1.5.0',
+        'رمضان بعد كم يوم: يظهر في الرئيسية من أول رجب',
+        'يعمل التلفاز وحده للأذان في الصلوات التي تختارها، ثم يعود إلى وضع الاستعداد',
+        'حجم الخط بحسب شاشتك وبُعد مكان جلوسك، ومواقيت أكبر في الرئيسية',
+        'الإصدار الجديد يظهر في الرئيسية، ولا يُثبَّت إلا باختيارك',
+        '245 مدينة، منها 44 في المغرب بطريقة وزارة الأوقاف، وإذاعة القرآن الكريم من عُمان',
+        'البث المباشر يعود وحده إذا انقطع، واللغة لا تتغير وحدها'],
       ['1.4.4',
         'التنبيهات أثبت: لا يفوت تنبيه جاء بعد آخر بثوانٍ، ولا تتداخل الأصوات',
         'الإذاعة تعود وحدها إذا انقطع البث، والتنقل السريع بين المحطات لا يوقفها',
@@ -433,6 +440,13 @@
         'هذه الصفحة: ما الجديد في كل إصدار']
     ];
     return [
+      ['1.5.0',
+        'Home counts the days to Ramadan, from 1 Rajab',
+        'The TV turns on by itself for the adhan of the prayers you pick, then goes back to standby',
+        'Text size for your screen and how far away you sit, and larger prayer times on Home',
+        'Home shows a new version, and it installs only when you choose',
+        '245 cities, 44 of them in Morocco on its ministry\'s method, and Oman\'s Quran radio',
+        'The live video comes back by itself after a drop, and the language no longer changes by itself'],
       ['1.4.4',
         'Steadier reminders: one that comes seconds after another is no longer skipped, and voices never overlap',
         'The radio comes back by itself when a stream stops, and moving quickly between stations no longer stops it',
