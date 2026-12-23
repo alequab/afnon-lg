@@ -396,6 +396,13 @@
    */
   T.news = function () {
     if (this.ar) return [
+      ['1.6.0',
+        'سبعة ألوان للشاشات، من الإعدادات ثم العرض واللغة',
+        'آيات القرآن على الشاشة الخافتة: بترتيب المصحف أو النزول، أو آية كل يوم',
+        'حتى ستة تطبيقات في المفضلة، بأسمائها أو أيقونات فقط',
+        'إلغاء تثبيت التطبيقات من «كل التطبيقات»: اضغط مطولًا على OK',
+        'اللغة الإندونيسية، والوضع الليلي أوضح للقراءة',
+        'إصلاحات في عناوين رمضان، ورقم القبلة، ووقت العشاء في ليالي الصيف القصيرة'],
       ['1.5.0',
         'رمضان بعد كم يوم: يظهر في الرئيسية من أول رجب',
         'يعمل التلفاز وحده للأذان في الصلوات التي تختارها، ثم يعود إلى وضع الاستعداد',
@@ -461,6 +468,13 @@
         'هذه الصفحة: ما الجديد في كل إصدار']
     ];
     return [
+      ['1.6.0',
+        'Seven colour schemes, in Settings, Display & language',
+        "The Quran's verses on the dim screen: in the mushaf's order, in the order of revelation, or one a day",
+        'Up to six favourites, with their names or as icons only',
+        'Uninstall apps from All apps: hold OK',
+        'Bahasa Indonesia, and night mode is easier to read',
+        "Fixes to Ramadan's labels, the Qibla's number, and Isha on short summer nights"],
       ['1.5.0',
         'Home counts the days to Ramadan, from 1 Rajab',
         'The TV turns on by itself for the adhan of the prayers you pick, then goes back to standby',

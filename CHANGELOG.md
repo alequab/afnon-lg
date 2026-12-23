@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.6.0] - 2026-12-23
 
 From Afnon's `tcl-live` branch (alequab's fork, faf8336), which now has egyjs's 0.10 and after.
 
