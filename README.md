@@ -43,8 +43,8 @@
 ## المزايا
 
 - **يفتح أولًا** عند تشغيل التلفاز وبعد كل إطفاء وتشغيل، قبل مدخل HDMI والبث التلفزيوني.
-- **تطبيقاتك:** أربعة في المفضلة، وخمسة في «المزيد»، ثم «كل التطبيقات» بأيقوناتها، مع التلفاز ومدخلَي HDMI والإعدادات.
-  اضغط مطولًا على OK لترتيب المفضلة.
+- **تطبيقاتك:** من أربعة إلى ستة في المفضلة (بأسمائها أو أيقونات فقط)، وخمسة في «المزيد»، ثم «كل التطبيقات» بأيقوناتها، مع
+  التلفاز ومدخلَي HDMI والإعدادات. اضغط مطولًا على OK لترتيب المفضلة، أو لإلغاء تثبيت تطبيق ثبّته أنت.
 - **الأذان في وقته:** يفتح فوق أي تطبيق أو مدخل HDMI بالصوت الذي تختاره (١٦ صوتًا منها أذان المسجد النبوي)، ثم يعود
   إلى ما كنت تشاهده. ويمكن أن يعمل التلفاز وحده من وضع الاستعداد للصلوات التي تختارها، ثم يعود إليه.
 - **التنبيهات بالصوت:** «اقترب موعد صلاة …» قبل الصلاة، و«حان الآن موعد صلاة …» للصلاة التي أذانها متوقف، و«أوشك وقت
@@ -65,9 +65,11 @@
 - **حجم الخط:** يُقترح من حجم شاشتك وبُعد مكان جلوسك، مع معاينة قبل الحفظ.
 - **التحديثات باختيارك:** يظهر الإصدار الجديد في الرئيسية وما فيه، ولا يُثبَّت إلا باختيارك، أو تلقائيًا إن أردت.
 - **شاشة خافتة بدل شاشة توقف LG:** الساعة والصلاة القادمة في المحراب على خلفية سوداء، تتنقل كل دقيقة، ومعها الصيام
-  القادم إن وُجد.
+  القادم إن وُجد. أو آيات القرآن بدلها: بترتيب المصحف أو بترتيب النزول، تتابع من حيث توقفت، أو آية واحدة كل يوم.
+- **سبعة ألوان:** لازوردي وزمردي وزمردي داكن وفيروزي وعنابي وبرقوقي وأسود الكسوة.
 - **إذاعات القرآن الكريم والقرّاء،** و**البث المباشر من مكة المكرمة والمدينة المنورة** بدقة 1080p بضغطة واحدة.
 - **الوضع الليلي** لكل الشاشات، حتى أيقونات التطبيقات.
+- **العربية والإنجليزية والإندونيسية،** بالأرقام التي تختارها.
 - **الشاشة الرئيسية للتلفاز:** زر Home يفتح المشغّل بدل شريط LG، والضغط على «رجوع» في الرئيسية يعرض التطبيقات
   المفتوحة لإغلاقها واحدًا واحدًا أو كلها.
 - **إيقاف إعلانات LG وتتبّعها:** ما دام المشغّل هو الشاشة الرئيسية لا تعمل خدمات إعلانات LG ولا تتبّع المشاهدة
@@ -161,8 +163,9 @@ Works on LG TVs with webOS 5 or newer, **rooted** with [Homebrew Channel](https:
 ## Features
 
 - **First on screen** when the TV turns on, from standby or a restart, with no HDMI input or Live TV before it.
-- **Your apps:** four favourites on Home, five more apps, then **All apps** with their icons, plus Live TV, the
-  HDMI inputs and the TV's Settings. Hold **OK** on an app to move a favourite or put an app in its place.
+- **Your apps:** four to six favourites on Home (with their names, or as icons only), five more apps, then **All apps**
+  with their icons, plus Live TV, the HDMI inputs and the TV's Settings. Hold **OK** on an app to add, move or remove a
+  favourite, or to uninstall an app you installed.
 - **The adhan at prayer time** opens over any app or HDMI input with the voice you pick (16 voices, Masjid
   an-Nabawi's among them, and a separate Fajr voice), then goes back to what was on. For the
   prayers you pick, the TV turns on by itself from standby, then goes back to it.
@@ -187,11 +190,14 @@ Works on LG TVs with webOS 5 or newer, **rooted** with [Homebrew Channel](https:
   is off, the arch says «الأذان متوقف». From 1 Rajab it counts the days to Ramadan.
 - **Text size** suggested from your screen's size and how far away you sit, with a preview before you save.
 - **A dim screen instead of LG's screensaver:** the clock and the next prayer in the arch on black, moving every
-  minute, with the coming fast if there is one.
+  minute, with the coming fast if there is one. Or the Quran's verses in its place: first surah to last or in the order
+  of revelation, carrying on where they stopped, or one verse a day.
+- **Seven colour schemes:** lapis, emerald, deep emerald, turquoise, burgundy, plum and Kiswa black.
 - **Quran radio** (Quran stations and ten reciters' channels) and **live Makkah and Madinah** in up to 1080p,
   with Screen off while listening.
 - **Night mode** on every screen, app icons dimmed too.
-- **Arabic and English**, Western or Eastern digits, 12 or 24 hours.
+- **Arabic, English and Indonesian**, Western or Eastern digits, 12 or 24 hours. English is spelled the American way for
+  a city in the United States. In Indonesian, the day in detail and the hadiths are still in English.
 - **The TV's Home:** the Home key opens the launcher (no LG bar), and Back on Home lists the open apps to close
   them, one or all.
 - **LG's ads and tracking off:** while the launcher is Home, LG's ad services, viewing tracking (LivePlus),

@@ -8,11 +8,17 @@
 })(this, function () {
   'use strict';
 
-  function Text(ar, eastern) {
+  /** lang: 'id' for Indonesian (ID below, English for what it leaves out); us: American spelling in English. */
+  function Text(ar, eastern, lang, us) {
     this.ar = ar;
     /** Eastern Arabic digits (٠١٢٣). Its own setting; defaults to on in Arabic. */
     this.eastern = eastern;
+    this.lang = ar ? 'ar' : lang === 'id' ? 'id' : 'en';
+    this.us = !!us && this.lang === 'en';
     this.cityName = '';
+    var k;
+    if (this.lang === 'id') for (k in ID) this[k] = ID[k];
+    if (this.us) US.forEach(function (name) { this[name] = american(T[name]); }, this);
   }
   var T = Text.prototype;
 
@@ -23,6 +29,12 @@
     s = s.split(' · ').join('، ');
     return s.replace(/[0-9]/g, function (c) { return String.fromCharCode(0x0660 + (c.charCodeAt(0) - 48)); });
   };
+
+  /**
+   * A °, + or − keeps its side of the number in an Arabic line («°135» otherwise), between left-to-right marks: Chromium
+   * 68 turned the digits round inside the isolates Afnon uses.
+   */
+  T.signs = function (s) { return this.ar ? String(s).replace(/[°+−-]/g, '\u200e$&\u200e') : String(s); };
 
   /** The " · " between parts of a line; a comma where "·" would sit beside Eastern digits. */
   T.sep = function () { return this.d(' · '); };
@@ -43,6 +55,8 @@
   T.iftarIn = function () { return this.ar ? 'الإفطار بعد' : 'IFTAR IN'; };
   T.iftar = function () { return this.ar ? 'الإفطار' : 'Iftar'; };
   T.iftarTag = function () { return this.ar ? 'الإفطار' : 'IFTAR'; };
+  /** A Ramadan day, after its Fajr: the suhoor meant is tomorrow's. */
+  T.suhoorTomorrow = function (time) { return this.d(this.ar ? 'سحور الغد حتى ' + time : "Tomorrow's suhoor ends " + time); };
   T.suhoorTag = function () { return this.ar ? 'الإمساك' : 'SUHOOR'; };
   // A voluntary fast tomorrow (Prayer.fastKind), said the evening before (Afnon's TCL build).
   T.fastLabel = function () { return this.ar ? 'تذكير بالصيام' : 'FASTING REMINDER'; };
@@ -114,6 +128,8 @@
   /**
    * Home's chip, the dim screen and the card's title: which fast and which day of it, with its weekday while it is
    * tomorrow («غدًا الاثنين: ثاني الأيام البيض»), or «اليوم» from midnight until its Fajr (Afnon's Text.fastHome).
+   * weekday null leaves it out: after Maghrib the date beside it already carries that weekday, and "Thursday …
+   * tomorrow, Thu" reads as a contradiction.
    */
   T.fastHome = function (kind, hijriDay, weekday, tomorrow) {
     var ar = this.ar, name;
@@ -122,7 +138,7 @@
         name = hijriDay === 13 ? (ar ? 'أول الأيام البيض' : 'First White Day')
           : hijriDay === 14 ? (ar ? 'ثاني الأيام البيض' : 'Second White Day') : (ar ? 'آخر الأيام البيض' : 'Last White Day');
         break;
-      case 1: name = this.d(ar ? 'صيام ' + hijriDay + ' ذي الحجة' : hijriDay + ' Dhul-Hijjah'); break;
+      case 1: name = this.d(ar ? 'صيام ' + hijriDay + ' ذي الحجة' : hijriDay + ' Dhul-Hijjah fast'); break;
       case 2: name = ar ? 'يوم عرفة' : 'Arafah fast'; break;
       case 3: name = ar ? 'يوم تاسوعاء' : "Tasu'a fast"; break;
       case 4: name = ar ? 'يوم عاشوراء' : 'Ashura fast'; break;
@@ -131,7 +147,7 @@
       default: name = ar ? 'صيام الخميس' : "Thursday's fast";
     }
     // Monday's and Thursday's own fast: the weekday is already its name.
-    var weekly = kind === 6 || kind === 7, wd = this.weekdays()[weekday];
+    var weekly = kind === 6 || kind === 7 || weekday == null, wd = weekly ? '' : this.weekdays()[weekday];
     if (ar) return (tomorrow ? (weekly ? 'غدًا: ' : 'غدًا ' + wd + ': ') : 'اليوم: ') + name;
     // English abbreviates the weekday, so a title fits one line.
     wd = wd.slice(0, 3);
@@ -268,8 +284,8 @@
   };
   T.radioDarkRow = function () { return this.ar ? 'إطفاء الشاشة أثناء الاستماع' : 'Screen off while listening'; };
   T.radioDarkHelp = function () {
-    return this.d(this.ar ? 'توفير الكهرباء: تنطفئ الشاشة وتستمر الإذاعة · أي زر يعيدها'
-                          : 'Saves power · the radio plays on · any key wakes it');
+    return this.d(this.ar ? 'تستمر الإذاعة · أي زر يعيد الشاشة'
+                          : 'The radio plays on · any key wakes it');
   };
   T.radioDarkChoices = function () {
     return this.ar ? ['مع شاشة التوقف', 'بعدها بـ 15 د', 'أبدًا'] : ['With screensaver', '15 min later', 'Never'];
@@ -277,8 +293,8 @@
   // LG: night mode, a dimmer and warmer look (Home's moon button and Settings → Display).
   T.nightRow = function () { return this.ar ? 'الوضع الليلي' : 'Night mode'; };
   T.nightHelp = function () { return this.ar ? 'ألوان أهدأ وأخفت للمشاهدة ليلًا' : 'Calmer, dimmer colours for watching at night'; };
-  T.nightOn = function () { return this.ar ? 'تشغيل الوضع الليلي' : 'Night mode on'; };
-  T.nightOff = function () { return this.ar ? 'إيقاف الوضع الليلي' : 'Night mode off'; };
+  T.nightOn = function () { return this.ar ? 'تشغيل الوضع الليلي' : 'Turn on night mode'; };
+  T.nightOff = function () { return this.ar ? 'إيقاف الوضع الليلي' : 'Turn off night mode'; };
   // LG: turning the panel off goes through the TV's remote-control connection, which the TV asks about once.
   T.allowPanel = function () {
     return this.ar ? 'للسماح لأفنون بإطفاء الشاشة: اختر «سماح» في رسالة التلفاز (مرة واحدة فقط)'
@@ -345,17 +361,22 @@
     }
   };
 
-  /** "Fajr angle 19.5° · Isha 17.5°", or Isha as minutes after Maghrib where the method fixes it that way. a: Prayer.angles(). */
+  /**
+   * "Fajr angle 19.5° · Isha 17.5°", or Isha as minutes after Maghrib where the method fixes it that way, and the
+   * minutes it adds to Dhuhr, Asr and Maghrib, naming only the ones it changes (most add one to Dhuhr alone).
+   * a: Prayer.angles(). In Arabic the minutes are in words before the number, so no sign lands on the wrong side.
+   */
   T.methodAngles = function (a) {
-    var fajr = (this.ar ? 'زاوية الفجر ' : 'Fajr angle ') + a.fajr + '°';
+    var ar = this.ar, names = this.prayerNames(), extra = '', i;
+    var fajr = (ar ? 'زاوية الفجر ' : 'Fajr angle ') + this.signs(a.fajr + '°');
     var isha = a.interval > 0
-      ? (this.ar ? 'العشاء بعد المغرب بـ ' + a.interval + ' دقيقة' : 'Isha ' + a.interval + ' min after Maghrib')
-      : (this.ar ? 'العشاء ' : 'Isha ') + a.isha + '°';
-    // The minutes a method adds to Dhuhr, Asr and Maghrib (Oman), in words before the number in Arabic, so no sign
-    // lands on the wrong side.
-    var extra = a.habous ? (this.ar ? ' · الظهر بزيادة 5 دقائق · أفق كل مدينة' : ' · Dhuhr +5 min · each city\'s horizon') : !a.plus ? '' : this.ar ? ' · الظهر والعصر والمغرب بزيادة ' + a.plus +
-        (a.plus === 1 ? ' دقيقة' : a.plus === 2 ? ' دقيقتين' : a.plus <= 10 ? ' دقائق' : ' دقيقة')
-      : ' · Dhuhr, Asr and Maghrib +' + a.plus + ' min';
+      ? (ar ? 'العشاء بعد المغرب بـ ' + a.interval + ' دقيقة' : 'Isha ' + a.interval + ' min after Maghrib') +
+        (a.ummAlQura ? (ar ? ' (120 في رمضان)' : ' (120 in Ramadan)') : '')
+      : (ar ? 'العشاء ' : 'Isha ') + this.signs(a.isha + '°');
+    function more(n) { return ' بزيادة ' + (n === 1 ? 'دقيقة' : n === 2 ? 'دقيقتين' : n + (n <= 10 ? ' دقائق' : ' دقيقة')); }
+    if (a.add[0] && a.add[0] === a.add[1] && a.add[0] === a.add[2]) {
+      extra = ar ? ' · الظهر والعصر والمغرب' + more(a.add[0]) : ' · Dhuhr, Asr and Maghrib +' + a.add[0] + ' min';
+    } else for (i = 0; i < 3; i++) if (a.add[i]) extra += ' · ' + names[2 + i] + (ar ? more(a.add[i]) : ' +' + a.add[i] + ' min');
     return this.d(fajr + ' · ' + isha + extra);
   };
 
@@ -516,7 +537,7 @@
   T.locationHelp = function (lat, lng) {
     var ns = lat >= 0 ? (this.ar ? 'ش' : 'N') : (this.ar ? 'ج' : 'S');
     var ew = lng >= 0 ? (this.ar ? 'ق' : 'E') : (this.ar ? 'غ' : 'W');
-    return this.d(Math.abs(lat).toFixed(2) + '° ' + ns + ' · ' + Math.abs(lng).toFixed(2) + '° ' + ew
+    return this.d(this.signs(Math.abs(lat).toFixed(2) + '°') + ' ' + ns + ' · ' + this.signs(Math.abs(lng).toFixed(2) + '°') + ' ' + ew
       + (this.ar ? ' · يُختار من القائمة' : ' · chosen from the list'));
   };
   T.place = function (city, country) { return city + (this.ar ? '، ' : ', ') + country; };
@@ -529,7 +550,7 @@
   T.days = function (n) {
     var sign = n > 0 ? '+' : '';
     if (!this.ar) return this.d(sign + n + (Math.abs(n) === 1 ? ' day' : ' days'));
-    return this.d(sign + n + (Math.abs(n) === 2 ? ' يومان' : ' يوم'));
+    return this.d(this.signs(sign + n) + (Math.abs(n) === 2 ? ' يومان' : ' يوم'));
   };
   T.roomRow = function () { return this.roomTitle(); };
   T.roomHelp = function () { return this.ar ? 'لمعرفة القبلة بالنسبة لمكان جلوسك' : 'So the Qibla is shown from where you sit'; };
@@ -555,7 +576,34 @@
   T.adhanHelp = function () { return this.ar ? 'يُشغَّل عند دخول الوقت · يمكن إيقافه لكل صلاة' : 'Plays when the time begins · can be muted per prayer'; };
   T.language = function () { return this.ar ? 'اللغة' : 'Language'; };
   T.languageHelp = function () { return this.ar ? '«التلفاز» يتبع لغة التلفاز' : '“TV” follows the TV\'s language'; };
-  T.languages = function () { return [this.ar ? 'التلفاز' : 'TV', 'العربية', 'English']; };
+  /** In the order of LOCALES (app.js). */
+  T.languages = function () { return [this.ar ? 'التلفاز' : 'TV', 'العربية', 'English', 'Indonesia']; };
+  // Colour schemes (Settings → Display → Colours): themes() in the order of THEMES (app.js).
+  T.themeRow = function () { return this.ar ? 'الألوان' : 'Colours'; };
+  T.themeHelp = function () { return this.ar ? 'للوضع الليلي ألوانه الخاصة' : 'Night mode keeps its own colours'; };
+  T.themes = function () {
+    return this.ar ? ['لازوردي', 'زمردي', 'زمردي داكن', 'فيروزي', 'عنابي', 'برقوقي', 'أسود الكسوة']
+      : ['Lapis', 'Emerald', 'Deep emerald', 'Turquoise', 'Burgundy', 'Plum', 'Kiswa black'];
+  };
+  // The dim screen: the next prayer, or the Quran's verses (js/mushaf.js). savers() in the order of SAVERS (app.js).
+  T.saverRow = function () { return this.ar ? 'الشاشة الخافتة' : 'Dim screen'; };
+  T.savers = function () {
+    return this.ar ? ['الصلاة القادمة', 'آيات القرآن بترتيب المصحف', 'آيات القرآن بترتيب النزول', 'آية اليوم']
+      : ['Next prayer', 'Quran, first surah to last', 'Quran, in order of revelation', 'Verse of the day'];
+  };
+  T.saverPrayerHelp = function () { return this.ar ? 'الوقت والتاريخ والصلاة القادمة' : 'The time, the date and the next prayer'; };
+  /** Where the verses carry on from (ref: verseRef). */
+  T.saverVerseHelp = function (ref) { return (this.ar ? 'يتابع من ' : 'Carries on from ') + ref; };
+  T.saverDayHelp = function () { return this.ar ? 'آية واحدة طوال اليوم، والتي تليها غدًا' : 'The same verse all day, the next one tomorrow'; };
+  T.saverStart = function () { return this.ar ? 'البدء من' : 'Start from'; };
+  T.saverResume = function (ref) { return (this.ar ? 'المتابعة من ' : 'Carry on from ') + ref; };
+  T.saverTimeRow = function () { return this.ar ? 'الوقت والصلاة القادمة تحت الآية' : 'Time and next prayer under the verse'; };
+  T.saverTimeHelp = function () { return this.ar ? 'عند الإيقاف تظهر الآية وحدها' : 'Off: the verse alone'; };
+  /** A verse's reference, as the arch's (ref): «البقرة ٢٥٥», "Al-Baqarah 2:255". */
+  T.verseRef = function (name, surah, ayah) { return this.d(name + ' ' + (this.ar ? ayah : surah + ':' + ayah)); };
+  T.surahChoice = function (name, surah) { return this.d(surah + '. ' + name); };
+  T.favIconsRow = function () { return this.ar ? 'المفضلة أيقونات فقط' : 'Favourites as icons only'; };
+  T.favIconsHelp = function () { return this.ar ? 'اسم التطبيق في التلميح أسفل الشاشة' : "The app's name shows in the hints below"; };
   T.digits = function () { return this.ar ? 'الأرقام' : 'Digits'; };
   T.clockRow = function () { return this.ar ? 'الساعة' : 'Clock'; };
   T.clockHelp = function () { return this.ar ? '«التلفاز» يتبع إعداد الوقت في التلفاز' : '“TV” follows the TV\'s time setting'; };
@@ -596,7 +644,7 @@
   };
 
   /** "North-west · 320°". */
-  T.bearingLabel = function (degrees) { return this.d(this.octant(degrees) + ' · ' + degrees + '°'); };
+  T.bearingLabel = function (degrees) { return this.d(this.octant(degrees) + ' · ' + this.signs(degrees + '°')); };
   T.facingLine = function (facing) { return (this.ar ? 'تجلس مواجهًا: ' : 'You face: ') + this.bearingLabel(facing); };
   T.tvMarker = function () { return this.ar ? 'التلفاز ▲' : '▲ TV'; };
   T.roomButton = function (set) { return this.ar ? (set ? 'تغيير اتجاه الغرفة' : 'حدّد اتجاه الغرفة') : (set ? 'Change room direction' : 'Set room direction'); };
@@ -605,7 +653,7 @@
     return this.ar ? 'قف مواجهًا للتلفاز، وافتح تطبيق البوصلة في هاتفك وأمسكه مستويًا أمامك، ثم اضبط الرقم هنا على ما تقرؤه. يكفي ذلك مرة واحدة ما دام التلفاز في مكانه.'
                    : 'Stand facing the TV, open the compass app on your phone and hold it flat in front of you, then set the number here to what it reads. Once is enough while the TV stays where it is.';
   };
-  T.roomKeys = function () { return this.d(this.ar ? '◀ ▶  5°     ▲ ▼  45°     OK  حفظ     رجوع  إلغاء' : '◀ ▶  5°     ▲ ▼  45°     OK  Save     Back  Cancel'); };
+  T.roomKeys = function () { return this.d(this.ar ? '◀ ▶  ' + this.signs('5°') + '     ▲ ▼  ' + this.signs('45°') + '     OK  حفظ     رجوع  إلغاء' : '◀ ▶  5°     ▲ ▼  45°     OK  Save     Back  Cancel'); };
   T.hintQibla = function () { return this.ar ? '◀  القبلة' : '▶  Qibla'; };
   T.hintTimes = function () { return this.ar ? '▶  المواقيت' : '◀  Times'; };
   // LG: Home's courtyard keys toward the radio card and Settings.
@@ -780,7 +828,7 @@
   // Settings → Display: the text size for where the viewer sits.
   T.sizeRow = function () { return this.ar ? 'حجم الشاشة والخط' : 'Screen and text size'; };
   T.sizeHelp = function () {
-    return this.ar ? 'حجم الخط يُقترح من حجم الشاشة وبُعد مكان الجلوس' : 'The text size is suggested from the screen size and how far away you sit';
+    return this.ar ? 'حجم الخط يُقترح من حجم الشاشة وبُعد مكان الجلوس' : 'Text size is suggested from the screen and how far you sit';
   };
   T.screenSizeRow = function () { return this.ar ? 'حجم الشاشة' : 'Screen size'; };
   T.screenSizeHelp = function () { return this.ar ? 'قطرها بالبوصة، كما على علبة التلفاز' : "Its diagonal in inches, as on the TV's box"; };
@@ -796,7 +844,7 @@
     return n + (andUp ? '+' : '') + ' m';
   };
   T.textSizeRow = function () { return this.ar ? 'حجم الخط' : 'Text size'; };
-  T.textSizes = function () { return this.ar ? ['عادي', 'كبير', 'أكبر'] : ['Normal', 'Large', 'Largest']; };
+  T.textSizes = function () { return this.ar ? ['عادي', 'كبير', 'الأكبر'] : ['Normal', 'Large', 'Largest']; };
   T.textSizeHelp = function (s) {
     return (this.ar ? 'المقترح لهذه الشاشة والمسافة: ' : 'Suggested for this screen and distance: ') + s;
   };
@@ -875,14 +923,25 @@
   /** "Asr in", followed by the countdown. */
   T.chip = function (prayer) { return this.ar ? prayer + ' بعد' : prayer + ' in'; };
   T.favNote = function (position) {
-    var ord = ['الأول', 'الثاني', 'الثالث', 'الرابع'];
+    var ord = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس'];
     return this.ar ? 'في المفضلة · ' + ord[position - 1] : this.d('In favourites · position ' + position);
   };
   T.notFav = function () { return this.ar ? 'اضغط مطولًا على OK لوضعه في المفضلة' : 'Hold OK to put it in favourites'; };
-  T.hintHold = function () { return this.ar ? 'اضغط مطولًا  ترتيب المفضلة' : 'Hold OK  Arrange favourites'; };
+  T.hintHold = function () { return this.ar ? 'اضغط OK مطولًا  ترتيب المفضلة أو الحذف' : 'Hold OK  Arrange or uninstall'; };
   T.moveEarlier = function () { return this.ar ? 'تقديمه في المفضلة' : 'Move earlier in favourites'; };
   T.moveLater = function () { return this.ar ? 'تأخيره في المفضلة' : 'Move later in favourites'; };
   T.putInPlaceOf = function (app) { return this.ar ? 'ضعه في المفضلة مكان ' + app : 'Put in favourites instead of ' + app; };
+  T.addFav = function () { return this.ar ? 'أضفه إلى المفضلة' : 'Add to favourites'; };
+  T.removeFav = function () { return this.ar ? 'أزله من المفضلة' : 'Remove from favourites'; };
+  T.uninstall = function () { return this.ar ? 'إلغاء تثبيت التطبيق' : 'Uninstall'; };
+  // LG: Android asks to confirm by itself; here the launcher does.
+  T.uninstallAsk = function (app) { return this.ar ? 'إلغاء تثبيت ' + app + '؟' : 'Uninstall ' + app + '?'; };
+  /** The two answers name what happens: «إلغاء» beside «إلغاء التثبيت» would read alike. */
+  T.uninstallAnswers = function () { return this.ar ? ['إبقاء التطبيق', 'إلغاء التثبيت'] : ['Keep it', 'Uninstall']; };
+  T.uninstalling = function (app) { return this.ar ? 'جارٍ إلغاء تثبيت ' + app + '…' : 'Uninstalling ' + app + '…'; };
+  T.uninstallFailed = function (app) { return this.ar ? 'لم يُلغَ تثبيت ' + app : app + ' was not uninstalled'; };
+  /** The same as allTitle on Home's tile, which is narrow. */
+  T.allShort = function () { return this.allTitle(); };
   /** LG: names for the TV's own apps where its list has none in Arabic (Apps.AR_NAMES). */
   T.appName = function (id, title) {
     var ar = {
@@ -898,6 +957,10 @@
     return en[id] || title || id;
   };
 
+  /** A city's name, and its country's, in this language (c: Prayer.CITIES). */
+  T.cityOf = function (c) { return this.ar ? c.ar : c.en; };
+  T.countryOf = function (c) { return this.ar ? c.countryAr : c.countryEn; };
+
   // ---------------------------------------------------------------- shared formatting (Screen.java)
 
   function two(n) { return n < 10 ? '0' + n : String(n); }
@@ -907,6 +970,11 @@
     var h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60), s = seconds % 60;
     if (h === 0) return two(m) + ':' + two(s);
     return withSeconds ? h + ':' + two(m) + ':' + two(s) : h + ':' + two(m);
+  };
+
+  /** As duration without seconds, rounded up to the minute as Home's arch is, so no two places disagree. */
+  Text.durationUp = function (seconds) {
+    return Text.duration(seconds >= 3600 ? Math.ceil(seconds / 60) * 60 : seconds, false);
   };
 
   /** Seconds from now until a moment, rounded up, never negative (Screen.secondsUntil). */
@@ -936,7 +1004,238 @@
   };
   /** The Gregorian date without its weekday: the weekday goes with the Hijri date, which turns at Maghrib. */
   T.gregorianDate = function (wall) {
+    if (this.us) return this.months()[wall.getUTCMonth()] + ' ' + this.d(wall.getUTCDate() + ', ' + wall.getUTCFullYear());
     return this.d(wall.getUTCDate() + ' ' + this.months()[wall.getUTCMonth()] + ' ' + wall.getUTCFullYear());
+  };
+
+  // ---------------------------------------------------------------- American English
+
+  /** The strings with a word that American English spells differently, when the city is in the United States. */
+  var US = ['fav', 'hintFavs', 'favNote', 'notFav', 'moveEarlier', 'moveLater', 'putInPlaceOf', 'addFav', 'removeFav',
+    'nightHelp', 'themeRow', 'themeHelp', 'favIconsRow'];
+  function american(f) {
+    return function () {
+      return f.apply(this, arguments).replace(/avourite/g, 'avorite').replace(/AVOURITE/g, 'AVORITE').replace(/olour/g, 'olor');
+    };
+  }
+
+  // ---------------------------------------------------------------- Bahasa Indonesia
+
+  /** By their English name; the rest keep it. */
+  var ID_COUNTRIES = { 'Egypt': 'Mesir', 'Saudi Arabia': 'Arab Saudi', 'UAE': 'Uni Emirat Arab', 'Jordan': 'Yordania',
+    'Palestine': 'Palestina', 'Syria': 'Suriah', 'Iraq': 'Irak', 'Yemen': 'Yaman', 'Morocco': 'Maroko', 'Canada': 'Kanada',
+    'United States': 'Amerika Serikat', 'United Kingdom': 'Inggris', 'Turkey': 'Turki', 'Germany': 'Jerman',
+    'Switzerland': 'Swiss', 'Spain': 'Spanyol', 'South Korea': 'Korea Selatan', 'South Africa': 'Afrika Selatan',
+    'Singapore': 'Singapura', 'New Zealand': 'Selandia Baru', 'Netherlands': 'Belanda', 'Maldives': 'Maladewa',
+    'Japan': 'Jepang', 'Italy': 'Italia', 'France': 'Prancis', 'Bosnia and Herzegovina': 'Bosnia dan Herzegovina',
+    'Belgium': 'Belgia' };
+  var ID_CITIES = { 'Cairo': 'Kairo', 'Alexandria': 'Iskandariah', 'Jerusalem': 'Yerusalem', 'Damascus': 'Damaskus',
+    'Baghdad': 'Bagdad', 'Kuwait City': 'Kota Kuwait', 'Singapore': 'Singapura' };
+
+  function say(s) { return function () { return s; }; }
+  /**
+   * Afnon's TextId.java (by cakarip), and the LG version's own strings in the same words: prayers and months as Kemenag
+   * and KBBI spell them. The day in detail, the fasting hadiths, What's new, the stations and the adhan voices stay in
+   * English, as there.
+   */
+  var ID = {
+    cityOf: function (c) { return ID_CITIES[c.en] || c.en; },
+    countryOf: function (c) { return ID_COUNTRIES[c.countryEn] || c.countryEn; },
+    ref: function () { return this.d('QS An-Nisa 4:103'); },
+    nextPrayer: say('SALAT BERIKUTNYA'), today: say('Hari ini & Kiblat'), settings: say('Pengaturan'),
+    fav: say('FAVORIT'), more: say('LAINNYA'), adhanAt: say('Azan pukul'), nowTag: say('KINI'), nextTag: say('BERIKUT'),
+    jumuahLabel: say('SALAT JUMAT'), jumuah: say('Jumat'), kahf: say('Surah Al-Kahfi hari ini'),
+    iftarIn: say('BERBUKA DALAM'), iftar: say('Berbuka'), iftarTag: say('BERBUKA'), suhoorTag: say('IMSAK'),
+    suhoorTomorrow: function (time) { return this.d('Sahur besok hingga ' + time); },
+    suhoorEnds: function (time) { return this.d('Sahur hingga ' + time); },
+    ramadanIn: function (days) { return days === 1 ? 'Ramadan besok' : this.d('Ramadan ' + days + ' hari lagi'); },
+    hintApps: say('▶  Aplikasi'), hintMore: say('▼  Lainnya'), hintFavs: say('▲  Favorit'),
+    open: function (app) { return 'Buka ' + app; },
+    network: say('Pengaturan jaringan'), wired: say('Kabel'),
+    inMinutes: function (minutes, hm) { return minutes >= 60 ? this.in(hm) : this.d('dalam ' + minutes + ' mnt'); },
+    in: function (duration) { return this.d('dalam ' + duration); },
+    apLabel: say('SALAT SEGERA TIBA'),
+    apTitle: function (prayer, minutes, hm) {
+      return minutes < 60 ? this.d(prayer + ' dalam ' + minutes + ' menit') : prayer + ' ' + this.inMinutes(minutes, hm);
+    },
+    apSub: function (time) { return this.d('Azan ' + time + ' · Kembali untuk menutup'); },
+    apOk: say('Oke'), nowLabel: say('TELAH MASUK WAKTU'), play: say('Putar azan'), stop: say('Hentikan azan'), dismiss: say('Tutup'),
+    toastReminder: function (prayer, minutes, hm, time) { return this.apTitle(prayer, minutes, hm) + this.sep() + this.d('Azan ' + time); },
+    toastNow: function (prayer, time) { return 'Telah masuk waktu ' + prayer + this.sep() + this.d(time); },
+    radio: say('Radio'),
+    stationWhere: function (s) {
+      if (s.reciter) return this.d('Tilawah 24 jam');
+      return this.d({ jordan: 'Yordania', ksa_quran: 'Arab Saudi', ksa_nida: 'Arab Saudi' }[s.id] || s.whereEn);
+    },
+    stationRow: say('Stasiun'), stationGroups: function () { return ["Radio Al-Qur'an", 'Qari']; },
+    radioStatus: function (s) {
+      return ['Mati', 'Menghubungkan…', 'Mengudara', 'Siaran terputus · mencoba lagi', 'Dijeda untuk azan'][s] || 'Mati';
+    },
+    radioPlay: say('Putar'), radioStop: say('Hentikan'), screenOff: say('Matikan layar'),
+    live: say('Langsung'), liveTitle: say('Makkah & Madinah'),
+    liveStatus: function (s, dropped) {
+      if (s === 1 && dropped) return 'Terputus, menghubungkan lagi…';
+      return s === 2 ? 'Mengudara' : s === 3 ? 'Siaran langsung tidak bisa diputar' : 'Menghubungkan…';
+    },
+    fullScreen: say('Layar penuh'), fullScreenHint: say('Kembali untuk keluar dari layar penuh     ▲▼  Kualitas'), quality: say('Kualitas'),
+    screenOffNote: function () { return this.d('Layar mati, radio tetap diputar · tekan tombol apa saja untuk kembali'); },
+    radioDarkRow: say('Matikan layar saat mendengarkan'), radioDarkHelp: say('Radio tetap diputar'),
+    radioDarkChoices: function () { return ['Screensaver', '+15 mnt', 'Tidak']; },
+    allowPanel: say('Agar Afnon bisa mematikan layar, pilih izinkan pada pesan TV (sekali saja)'),
+    radioNoteLg: function () { return this.d('Diputar selama Afnon terbuka · berhenti saat Anda keluar'); },
+    hintClose: say('Kembali  Tutup'), sectionRadio: say('Radio'),
+    radioRowHelp: function (s) { return this.stationWhere(s) + ' · perlu internet'; },
+    afterAdhanRow: say('Setelah azan'), afterAdhanHelp: say('Radio dijeda selama azan, lalu…'),
+    afterAdhanChoices: function () { return ['Lanjut', 'Tetap mati']; },
+    nowHint: function (minutes) {
+      return this.d('Kembali untuk menutup · tertutup sendiri setelah ' + (minutes === 0 ? 'azan' : minutes + ' mnt'));
+    },
+    callCloseRow: say('Tutup layar azan'), callCloseHelp: say('Lalu kembali ke tontonan Anda'),
+    callCloseChoices: function () { return ['Setelah azan', '1 mnt', '5 mnt', '10 mnt']; },
+    voiceRow: say('Suara azan'), voiceHelp: say('Semua salat kecuali Subuh · diputar saat Anda bergerak di daftar'),
+    fajrVoiceRow: say('Azan Subuh'), fajrVoiceHelp: say('Sebaiknya yang memuat “salat lebih baik daripada tidur”'),
+    back: say('Kembali'), cancel: say('Batal'), openApps: say('Aplikasi terbuka'), closeAll: say('Tutup semua'),
+    hintOpenApps: say('Kembali  Aplikasi terbuka'), noOpenApps: say('Tidak ada aplikasi yang terbuka'), hintOpen: say('OK  Buka'),
+    allShort: say('Aplikasi'), allTitle: say('Semua aplikasi'), chip: function (prayer) { return prayer + ' dalam'; },
+    favNote: function (position) { return this.d('Di favorit · posisi ' + position); },
+    notFav: say('Tahan OK untuk menjadikannya favorit'), hintHold: say('Tahan OK  Atur atau copot'),
+    moveEarlier: say('Majukan di favorit'), moveLater: say('Mundurkan di favorit'),
+    putInPlaceOf: function (app) { return 'Jadikan favorit menggantikan ' + app; },
+    addFav: say('Tambahkan ke favorit'), removeFav: say('Hapus dari favorit'), uninstall: say('Copot pemasangan'),
+    uninstallAsk: function (app) { return 'Copot ' + app + '?'; },
+    uninstallAnswers: function () { return ['Biarkan', 'Copot']; },
+    uninstalling: function (app) { return 'Mencopot ' + app + '…'; },
+    uninstallFailed: function (app) { return app + ' tidak tercopot'; },
+    dayTitle: say('Jadwal salat hari ini'), home: say('Beranda'),
+    school: function (m) { return m === 'hanafi' ? 'Asar: Hanafi' : "Asar: jumhur (Syafi'i)"; },
+    methodName: function (m) {
+      return { UMM_AL_QURA: 'Umm al-Qura, Makkah', MUSLIM_WORLD_LEAGUE: 'Liga Muslim Dunia', KARACHI: 'Universitas Ilmu-Ilmu Islam, Karachi',
+        DUBAI: 'Dubai', KUWAIT: 'Kuwait', QATAR: 'Qatar', NORTH_AMERICA: 'ISNA, Amerika Utara', MOON_SIGHTING_COMMITTEE: 'Moonsighting Committee',
+        SINGAPORE: 'Singapura (MUIS)', OMAN_AWQAF: 'Kementerian Wakaf dan Urusan Agama, Oman',
+        MOROCCO_HABOUS: 'Kementerian Habous dan Urusan Islam, Maroko' }[m] || 'Otoritas Survei Umum Mesir';
+    },
+    methodAngles: function (a) {
+      var names = this.prayerNames(), extra = '';
+      if (a.add[0] && a.add[0] === a.add[1] && a.add[0] === a.add[2]) extra = ' · Zuhur, Asar, Magrib +' + a.add[0] + ' mnt';
+      else a.add.forEach(function (n, i) { if (n) extra += ' · ' + names[2 + i] + ' +' + n + ' mnt'; });
+      return this.d('Subuh ' + a.fajr + '° · ' + (a.interval > 0 ? 'Isya ' + a.interval + ' mnt setelah Magrib' +
+        (a.ummAlQura ? ' (120 saat Ramadan)' : '') : 'Isya ' + a.isha + '°') + extra);
+    },
+    sectionPrayer: say('Jadwal salat'), sectionAdjust: say('Sesuaikan waktu'), sectionReminders: say('Pengingat & azan'),
+    sectionDisplay: say('Tampilan & bahasa'), sectionNews: say('Yang baru'), sectionUpdates: say('Pembaruan'),
+    adjustTimeHelp: function (time) { return this.d('Hari ini ' + time + ' · dalam menit, hingga 30 lebih awal atau lebih lambat'); },
+    newsVersion: function (v) { return 'Versi ' + this.version(v); },
+    preview: say('Asar hari ini dengan pengaturan ini'), location: say('Lokasi'), country: say('Negara'), region: say('Wilayah'),
+    regions: function () { return ['Dunia Arab', 'Asia', 'Eropa', 'Amerika', 'Afrika', 'Oseania']; },
+    locationHelp: function (lat, lng) {
+      return this.d(Math.abs(lat).toFixed(2) + '° ' + (lat >= 0 ? 'LU' : 'LS') + ' · ' + Math.abs(lng).toFixed(2) + '° ' +
+        (lng >= 0 ? 'BT' : 'BB') + ' · dipilih dari daftar');
+    },
+    method: say('Metode perhitungan'), asrSchool: say('Mazhab Asar'), asrSchoolHelp: say('Hanya mengubah waktu Asar'),
+    asrSchools: function () { return ['Jumhur', 'Hanafi']; }, hijriAdjust: say('Penyesuaian tanggal Hijriah'),
+    hijriToday: function (date) { return 'Hari ini: ' + date; },
+    days: function (n) { return this.d((n > 0 ? '+' : '') + n + ' hari'); },
+    roomHelp: say('Agar arah Kiblat dihitung dari tempat Anda duduk'), notSet: say('Belum diatur'),
+    remind: say('Ingatkan sebelum salat'), remindHelp: say('Di Beranda dan di atas video'),
+    remindChoices: function () { return ['5 mnt', '10 mnt', '15 mnt', '20 mnt', '30 mnt', 'Mati']; },
+    remindVoiceRow: say('Pengingat suara'), remindVoiceHelp: say('Mengucapkan «حان الآن موعد صلاة …» bersama pengingat'),
+    endRemindRow: say('Sebelum waktu salat habis'), endRemindHelp: say('Mengucapkan «أوشك وقت صلاة … على الانتهاء»'),
+    announceRow: say('Umumkan masuk waktu'), announceHelp: say('Mengucapkan «حان الآن موعد صلاة …» saat azan salat itu dimatikan'),
+    adhanRow: say('Azan'), adhanHelp: say('Diputar saat masuk waktu · bisa dimatikan per salat'),
+    fastRow: say('Pengingat puasa'), fastHelp: say('Setelah tiap salat sebelumnya; Senin dan Kamis setelah Magrib'),
+    fastSwitches: function () {
+      return ['Ayyamul Bidh (13, 14, 15)', 'Zulhijah (1 sampai 8)', 'Hari Arafah', "Tasu'a", 'Asyura', 'Enam hari Syawal', 'Senin dan Kamis'];
+    },
+    fastValue: function (n, all) { return n === 0 ? 'Mati' : n === all ? 'Semua' : this.d(n + ' dari ' + all); },
+    fastLabel: say('PENGINGAT PUASA'), fastChip: say('Pengingat puasa'),
+    fastName: function (kind, day) {
+      return [day === 13 ? 'Ayyamul Bidh pertama' : day === 14 ? 'Ayyamul Bidh kedua' : 'Ayyamul Bidh terakhir', 'Puasa ' + day + ' Zulhijah',
+        'Puasa Arafah', "Puasa Tasu'a", 'Puasa Asyura', 'Enam hari Syawal', 'Puasa Senin', 'Puasa Kamis'][kind];
+    },
+    fastTitle: function (kind, day) { return this.d(this.fastName(kind, day) + ' besok'); },
+    fastHome: function (kind, day, weekday, tomorrow) {
+      var weekly = kind >= 6 || weekday == null;
+      return this.d(this.fastName(kind, day) + (tomorrow ? ' besok' + (weekly ? '' : ', ' + this.weekdays()[weekday]) : ' hari ini'));
+    },
+    language: say('Bahasa'), languageHelp: say('“TV” mengikuti bahasa TV'), digits: say('Angka'), clockRow: say('Jam'),
+    clockHelp: say('“TV” mengikuti pengaturan waktu TV'), clocks: function () { return ['TV', '12 j', '24 j']; },
+    themeRow: say('Warna'), themeHelp: say('Mode malam punya warnanya sendiri'),
+    themes: function () { return ['Lazuardi', 'Zamrud', 'Zamrud tua', 'Pirus', 'Merah anggur', 'Ungu plum', 'Hitam kiswah']; },
+    nightRow: say('Mode malam'), nightHelp: say('Warna lebih tenang dan redup untuk menonton di malam hari'),
+    nightOn: say('Nyalakan mode malam'), nightOff: say('Matikan mode malam'), saverRow: say('Layar redup'),
+    savers: function () { return ['Salat berikutnya', "Al-Qur'an, urutan mushaf", "Al-Qur'an, urutan turunnya", 'Ayat hari ini']; },
+    saverPrayerHelp: say('Waktu, tanggal, dan salat berikutnya'), saverVerseHelp: function (ref) { return 'Berlanjut dari ' + ref; },
+    saverDayHelp: say('Satu ayat sepanjang hari, ayat berikutnya besok'), saverStart: say('Mulai dari'),
+    saverResume: function (ref) { return 'Lanjutkan dari ' + ref; },
+    saverTimeRow: say('Waktu dan salat berikutnya di bawah ayat'), saverTimeHelp: say('Jika mati, hanya ayat yang tampil'),
+    favIconsRow: say('Favorit hanya ikon'), favIconsHelp: say('Nama aplikasi tampil di petunjuk bawah layar'),
+    hintMove: say('▲▼  Pindah'), hintChange: say('◀▶  Ubah nilai'), hintChoose: say('OK  Pilih'), hintBackMenu: say('Kembali  Menu'),
+    hintEdit: say('OK  Ubah'), hintSwitch: say('OK  Nyala/Mati'), hintToggle: say('OK  Nyala/Mati'), hintDone: say('Kembali  Selesai'),
+    hintSave: say('OK  Simpan'), hintBackCancel: say('Kembali  Batal'), saved: say('✓  Tersimpan'),
+    qibla: say('KIBLAT'), north: say('▲ Utara'), qiblaHint: say('Samakan utara pada kompas dengan utara sejati'),
+    bellToggle: say('Azan nyala/mati untuk salat ini'), hintBackHome: say('Kembali  Beranda'),
+    bell: function (on) { return on ? 'Azan nyala' : 'Azan mati'; }, rowNow: say('sekarang'), passed: say('lewat'),
+    qiblaDirection: function (bearing) { return this.octant(bearing) + ' · dari ' + this.city(); },
+    octant: function (bearing) {
+      return ['Utara', 'Timur laut', 'Timur', 'Tenggara', 'Selatan', 'Barat daya', 'Barat', 'Barat laut'][sector(bearing)];
+    },
+    qiblaRelative: function (clockwise) {
+      return 'Kiblat ' + ['di depan Anda', 'di depan, ke kanan', 'di sebelah kanan Anda', 'di belakang, ke kanan', 'di belakang Anda',
+        'di belakang, ke kiri', 'di sebelah kiri Anda', 'di depan, ke kiri'][sector(clockwise)];
+    },
+    facingLine: function (facing) { return 'Anda menghadap: ' + this.bearingLabel(facing); }, tvMarker: say('▲ TV'),
+    roomButton: function (set) { return set ? 'Ubah arah ruangan' : 'Atur arah ruangan'; }, roomTitle: say('Arah ruangan'),
+    roomTip: say('Berdirilah menghadap TV, buka aplikasi kompas di ponsel dan pegang mendatar di depan Anda, lalu atur ' +
+      'angka di sini sesuai yang terbaca. Cukup sekali selama posisi TV tidak berubah.'),
+    roomKeys: function () { return this.d('◀ ▶  5°     ▲ ▼  45°     OK  Simpan     Kembali  Batal'); },
+    hintQibla: say('▶  Kiblat'), hintTimes: say('◀  Jadwal'),
+    prayerNames: function () { return ['Subuh', 'Terbit', 'Zuhur', 'Asar', 'Magrib', 'Isya']; },
+    hijriMonths: function () {
+      return ['Muharam', 'Safar', 'Rabiulawal', 'Rabiulakhir', 'Jumadilawal', 'Jumadilakhir', 'Rajab', 'Syakban', 'Ramadan', 'Syawal',
+        'Zulkaidah', 'Zulhijah'];
+    },
+    hijriSuffix: say(' H'),
+    weekdays: function () { return ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']; },
+    months: function () {
+      return ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    },
+    tryAgain: say('Coba lagi'), clockWrongTitle: say('Jam TV belum diatur'),
+    clockWrongBody: say('Jadwal salat dan azan dijeda sampai jam diatur. TV mengaturnya sendiri setelah tersambung ke internet, ' +
+      'atau atur secara manual di pengaturan TV.'),
+    clockSet: say('Pengaturan TV'), settingTime: say('Mengatur waktu…'),
+    wakeRow: say('Nyalakan TV untuk azan'), wakeHelp: say('Dari siaga, dengan sendirinya, lalu kembali siaga'),
+    wakeTaken: say('Tidak aktif: On Timer LG sedang dipakai'), restartOnce: say('Mulai ulang TV sekali agar ini berfungsi'), off: say('Mati'),
+    wakePrayers: function () { return ['Subuh', 'Zuhur / Jumat', 'Asar', 'Magrib', 'Isya']; },
+    sizeRow: say('Ukuran layar dan teks'), sizeHelp: say('Ukuran teks disarankan dari ukuran layar dan jarak duduk'),
+    screenSizeRow: say('Ukuran layar'), screenSizeHelp: say('Diagonalnya dalam inci, seperti di kotak TV'),
+    screenSizeDetected: function (n) { return 'Menurut TV ' + n + '″; ubah jika tidak sesuai'; },
+    distanceRow: say('Jarak duduk'), distanceHelp: say('Dari layar, kira-kira'), textSizeRow: say('Ukuran teks'),
+    textSizes: function () { return ['Normal', 'Besar', 'Terbesar']; },
+    textSizeHelp: function (s) { return 'Saran untuk layar dan jarak ini: ' + s; }, homePreview: say('Pratinjau Beranda'),
+    updateRow: say('Pembaruan Afnon'), updateOffer: function (v) { return 'Versi ' + this.version(v) + ' tersedia'; },
+    updateChip: function (v) { return 'Perbarui ' + this.version(v); }, updateNow: say('Perbarui sekarang'), updateLater: say('Nanti'),
+    updateState: function (s) {
+      return { checking: 'Memeriksa…', latest: 'Terbaru', downloading: 'Mengunduh…', installing: 'Memasang…', offline: 'Coba lagi',
+        failed: 'Coba lagi', deaf: 'Coba lagi' }[s] || 'Periksa';
+    },
+    updateHelp: function (s, have, latest) {
+      var now = 'Versi ' + this.version(have);
+      switch (s) {
+        case 'latest': return now + ' adalah yang terbaru';
+        case 'available': return now + this.sep() + this.updateOffer(latest);
+        case 'downloading': case 'installing': return 'Afnon kembali sendiri setelah terpasang';
+        case 'offline': return 'Tidak bisa menghubungi GitHub; periksa internet';
+        case 'failed': return 'Pembaruan tidak selesai';
+        case 'deaf': return this.restartOnce();
+        default: return now;
+      }
+    },
+    updateAutoRow: say('Perbarui sendiri'),
+    updateAutoHelp: function (on) {
+      return on ? 'Versi baru dipasang saat Afnon tidak di layar' : 'Beranda menampilkan versi baru; dipasang hanya jika Anda memilih';
+    },
+    channelRow: say('Saluran pembaruan'), channels: function () { return ['Stabil', 'Uji']; },
+    channelHelp: function (dev) { return dev ? 'Versi uji juga, sebelum dirilis untuk semua' : 'Hanya rilis yang sudah selesai'; }
   };
 
   return Text;

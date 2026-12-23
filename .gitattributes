@@ -1,3 +1,5 @@
 * text=auto
 # The boot script runs on the TV's shell: LF only.
 boot/* text eol=lf
+# Tanzil allows only verbatim copies: no line ending of it is ever changed.
+app/quran/* -text

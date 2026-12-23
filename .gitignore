@@ -20,3 +20,6 @@ service/announce/
 
 # Throwaway files (they belong in the project folder's .tmp, one level up)
 .tmp/
+
+# Saheeh International's translation (Tanzil allows it for non-commercial use only): tools/fetch-translation.ps1
+app/quran/en.sahih.txt

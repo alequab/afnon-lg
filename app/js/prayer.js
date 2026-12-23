@@ -740,9 +740,11 @@
   /** Angles for Text.methodAngles: fajr, isha and the Isha interval in minutes (0 when by angle). */
   function angles(method) {
     var p = params(method, 'shafi');
-    // plus: the minutes the method adds to Dhuhr, Asr and Maghrib (Oman), else 0.
-    return { fajr: p.fajrAngle, isha: p.ishaAngle, interval: p.ishaInterval,
-      plus: (p.methodAdjustments && p.methodAdjustments.dhuhr) | 0, habous: method === 'MOROCCO_HABOUS' };
+    var m = p.methodAdjustments || {};
+    // add: the minutes the method adds to Dhuhr, Asr and Maghrib (most: one to Dhuhr alone). ummAlQura: its Isha is
+    // 120 minutes after Maghrib in Ramadan (times).
+    return { fajr: p.fajrAngle, isha: p.ishaAngle, interval: p.ishaInterval, add: [m.dhuhr | 0, m.asr | 0, m.maghrib | 0],
+      ummAlQura: method === 'UMM_AL_QURA' };
   }
 
   /**

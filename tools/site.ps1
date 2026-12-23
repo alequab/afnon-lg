@@ -1,5 +1,5 @@
 # Builds the website and publishes it to the gh-pages branch, which GitHub Pages serves: site/ (the page),
-# docs/screenshots/ and the launcher itself (app/, without the recordings and the TV's icons) as the live demo at
+# docs/screenshots/ and the launcher itself (app/, without the recordings, the translation and the TV's icons) as the live demo at
 # /demo/. No build step and no workflow: the app is already a web page, and the demo runs it with the TV stubbed.
 #   powershell -ExecutionPolicy Bypass -File tools\site.ps1            # build into output\site and publish
 #   powershell -ExecutionPolicy Bypass -File tools\site.ps1 -NoPublish # build only (try it with any static server)
@@ -13,7 +13,7 @@ Remove-Item -Recurse -Force $site -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $site | Out-Null
 Copy-Item (Join-Path $root 'site\*') $site -Recurse
 Copy-Item (Join-Path $root 'docs\screenshots') (Join-Path $site 'screenshots') -Recurse
-robocopy (Join-Path $root 'app') (Join-Path $site 'demo') /E /XD sounds icons /NFL /NDL /NJH /NJS /NP | Out-Null
+robocopy (Join-Path $root 'app') (Join-Path $site 'demo') /E /XD sounds icons /XF en.sahih.txt /NFL /NDL /NJH /NJS /NP | Out-Null
 New-Item -ItemType File (Join-Path $site '.nojekyll') | Out-Null
 "Built $site"
 if ($NoPublish) { return }

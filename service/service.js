@@ -176,6 +176,7 @@ function settings(s, prev) {
         city: s.city || 'cairo', method: s.method || null, madhab: s.madhab === 'hanafi' ? 'hanafi' : 'shafi',
         bells: bells.map(b => (b ? 1 : 0)), adhan: s.adhan !== false, remind: s.remind == null ? 15 : +s.remind,
         remindVoice: s.remindVoice !== false, announce: s.announce !== false,
+        lang: s.lang === 'id' ? 'id' : '',
         ar: s.ar !== false, eastern: s.eastern == null ? s.ar !== false : !!s.eastern, h24: !!s.h24
     };
 }
@@ -286,9 +287,8 @@ async function scheduleNext(s, after) {
 // ---------------------------------------------------------------- what an event does
 
 function text(s) {
-    const t = new Text(s.ar, s.eastern);
-    const city = Prayer.cityById(s.city);
-    t.cityName = s.ar ? city.ar : city.en;
+    const t = new Text(s.ar, s.eastern, s.lang);
+    t.cityName = t.cityOf(Prayer.cityById(s.city));
     return t;
 }
 
@@ -404,7 +404,7 @@ async function act(ev, s, opts) {
         const left = Text.secondsUntil(ev.time, Date.now());
         const minutes = Math.floor((left + 59) / 60);
         if (pageHome) log('reminder p' + ev.prayer + ': Afnon is on Home, its card shows it');
-        else log('reminder p' + ev.prayer + ' toast -> ' + JSON.stringify(await toast(t.toastReminder(p.name, minutes, Text.duration(left, false), at))));
+        else log('reminder p' + ev.prayer + ' toast -> ' + JSON.stringify(await toast(t.toastReminder(p.name, minutes, Text.durationUp(left), at))));
         if (s.remindVoice && !pageInFront) await voice(clipName('before_', ev, p.friday), opts);
         return;
     }
@@ -576,6 +576,14 @@ service.register('update', async msg => {
     if (ok) try { fs.unlinkSync(UPDATE_SAY); } catch (e) { /* none, or the boot script's own */ }
     const heard = ok && await ask('install v' + v);
     log('update to ' + v.slice(0, 20) + (heard ? ' asked' : ': the boot script is not listening'));
+    msg.respond({ returnValue: true, listening: !!heard });
+});
+
+/** Uninstalls an app the viewer installed ({ id }), through the boot script, which checks the TV says it is removable. */
+service.register('uninstall', async msg => {
+    const id = String(msg.payload.id || '');
+    const heard = /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) && await ask('remove ' + id);
+    log('uninstall ' + id.slice(0, 80) + (heard ? ' asked' : ': the boot script is not listening'));
     msg.respond({ returnValue: true, listening: !!heard });
 });
 

@@ -19,7 +19,7 @@
 #     (do-nothing stubs mounted in RAM, ad servers in a RAM copy of /etc/hosts). Nothing on disk is changed: a
 #     restart without this script leaves the TV as it was. Ideas from lasharor's cleanyourtv-WebOS (MIT).
 #  8. Listens for the launcher's service (a named pipe): LG's On Timer set for the next picked adhan, so the TV turns
-#     on for it, standby again after it, and the updates.
+#     on for it, standby again after it, the updates, and uninstalling an app the viewer installed (All apps, hold OK).
 # By hand: `90-afnon-launcher update` checks for an update now; `90-afnon-launcher lg-home` gives Home back to LG
 # until the next restart (touch /var/lib/afnon-launcher/no-home to keep it so; no-debloat for the clean-up).
 
@@ -266,6 +266,19 @@ arm() {
   else wsay failed; log "wake: the On Timer was refused"; fi
 }
 
+# Uninstalls an app, only one the TV itself lists as removable and not its own, and never the launcher or the Homebrew
+# Channel (the root all this runs on). $1: its id.
+remove() {
+  case "$1" in ''|*[!A-Za-z0-9._-]*|tv.afnon.*|org.webosbrew.hbchannel) log "uninstall: not $1"; return ;; esac
+  luna-send -n 1 -f luna://com.webos.applicationManager/listLaunchPoints '{}' </dev/null 2>/dev/null |
+    awk -F'"' -v id="$1" '/^ *\{/{r=0; s=0} /^ *"removable": *true/{r=1} /^ *"systemApp": *true/{s=1} /^ *"id": /{a=$4}
+      /^ *\},? *$/{if (a == id && r && !s) ok=1; a=""} END {exit !ok}' || { log "uninstall: the TV does not list $1 as removable"; return; }
+  # Apps installed as Developer Mode does (Homebrew Channel's too) have their own way out.
+  how=remove; [ -d "/media/developer/apps/usr/palm/applications/$1" ] && how=dev/remove
+  luna-send -n 1 -w 20000 "luna://com.webos.appInstallService/$how" "{\"id\":\"$1\",\"subscribe\":false}" </dev/null 2>/dev/null |
+    grep -q '"returnValue": *true' && log "uninstall: $1 ($how)" || log "uninstall: $1 refused ($how)"
+}
+
 # What the launcher's service asks for, a line at a time. Nothing in a line is ever run: each word is matched.
 ASK=/tmp/afnon-launcher-ask
 asks() {
@@ -275,6 +288,7 @@ asks() {
       wake) arm "$a" ;;
       updates) case "$a $b" in 'auto stable'|'auto dev'|'ask stable'|'ask dev') echo "$a $b" > $HOW ;; esac ;;
       install) if echo "$a" | grep -qE '^v[0-9]+(\.[0-9]+)+$'; then update "$a" </dev/null & fi ;;
+      remove) remove "$a" </dev/null & ;;
       # Only after a call that turned the TV on.
       standby)
         [ -f $WOKE ] || continue

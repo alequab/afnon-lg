@@ -84,7 +84,10 @@
     locale: 'system', digits: '', clock: 'system', city: 'cairo', method: null, madhab: 'shafi', hijri: 0,
     facing: -1, remind: 15, remindVoice: true, announce: true, adhan: true, callClose: 10,
     bells: [1, 0, 1, 1, 1, 1], voice: 'alafasy', voiceFajr: 'chebae_fajr', station: 'nablus', radioResume: true,
-    radioDark: 0, night: false, liveQuality: 480, favs: null,
+    radioDark: 0, night: false, liveQuality: 480, favs: null, favIcons: false,
+    // Settings → Display: the colour scheme (THEMES), what the dim screen shows (SAVERS), whether the time stands under
+    // a verse, and the last verse shown in each order ("surah:ayah").
+    theme: 'lapis', saver: 'prayer', saverTime: true, saverVerse: '1:1', saverRevelation: '96:1',
     // Minutes added to Fajr, Sunrise, Dhuhr, Asr, Maghrib and Isha (Settings → Adjust the times).
     adjust: [0, 0, 0, 0, 0, 0],
     // Minutes before the current prayer's time ends for «أوشك وقت صلاة … على الانتهاء»; 0 is off.
@@ -107,7 +110,13 @@
   /** The very first start: Home then opens the text size once. */
   var FRESH = false;
   try { FRESH = localStorage.getItem('afnon') === null; } catch (e) { /* no storage: never asked */ }
-  var LOCALES = ['system', 'ar', 'en'];
+  var LOCALES = ['system', 'ar', 'en', 'id'];
+  /** Colour schemes (css/afnon.css, html.th-…), with each one's ground and raised colour for its sample in the list. */
+  var THEMES = ['lapis', 'emerald', 'deep-emerald', 'turquoise', 'burgundy', 'plum', 'kiswa'];
+  var SAMPLES = [['#0C1B33', '#1A3360'], ['#003C1F', '#015C32'], ['#012213', '#004027'], ['#002A33', '#044754'],
+    ['#3A0F16', '#671826'], ['#30142E', '#562253'], ['#1B1B1B', '#353535']];
+  /** The dim screen: the next prayer, the Quran's verses in either order, or one verse a day. */
+  var SAVERS = ['prayer', 'mushaf', 'revelation', 'day'];
   var S = loadSettings();
 
   function loadSettings() {
@@ -115,6 +124,8 @@
     try { o = JSON.parse(localStorage.getItem('afnon') || '{}') || {}; } catch (e) { o = {}; }
     for (var k in DEFAULTS) s[k] = o[k] !== undefined ? o[k] : DEFAULTS[k];
     if (LOCALES.indexOf(s.locale) < 0) s.locale = DEFAULTS.locale;
+    if (THEMES.indexOf(s.theme) < 0) s.theme = DEFAULTS.theme;
+    if (SAVERS.indexOf(s.saver) < 0) s.saver = DEFAULTS.saver;
     if (!s.bells || s.bells.length !== 6) s.bells = DEFAULTS.bells.slice();
     if (!s.adjust || s.adjust.length !== 6) s.adjust = DEFAULTS.adjust.slice();
     return s;
@@ -141,18 +152,21 @@
 
   /** Everything that follows from the settings: Text, direction, 12/24 h, the city and its clock. */
   function derive() {
-    var ar = S.locale === 'system' ? /^ar/i.test(tvLocale) : S.locale === 'ar';
+    // Indonesian is "id", or "in" in its old code.
+    var lang = S.locale !== 'system' ? S.locale : /^ar/i.test(tvLocale) ? 'ar' : /^(id|in)\b/i.test(tvLocale) ? 'id' : 'en';
+    var ar = lang === 'ar';
     var eastern = S.digits === '' ? ar : S.digits === 'eastern';
     rtl = ar;
     h24 = S.clock === 'system' ? tvH24() : S.clock === '24';
     city = P.cityById(S.city);
     // cityclock=1 (desktop previews and screenshots): the city's own clock even where the browser has another zone.
     clock = launchParams().cityclock ? new P.Clock(city, false) : P.clockFor(city);
-    t = new Text(ar, eastern);
-    t.cityName = ar ? city.ar : city.en;
-    html.lang = ar ? 'ar' : 'en';
+    // English is spelled the American way for a city in the United States, the British way elsewhere.
+    t = new Text(ar, eastern, lang, city.countryEn === 'United States');
+    t.cityName = t.cityOf(city);
+    html.lang = lang;
     html.dir = ar ? 'rtl' : 'ltr';
-    html.className = (h24 ? 'h24' : 'h12') + (S.night ? ' night' : '') + (ar && !eastern ? ' latn' : '');
+    html.className = (h24 ? 'h24' : 'h12') + ' th-' + S.theme + (S.night ? ' night' : '') + (ar && !eastern ? ' latn' : '');
     html.style.setProperty('--ts', TEXT_STEPS.indexOf(S.textSize) < 0 ? 1 : S.textSize / 100);
   }
 
@@ -190,6 +204,8 @@
     var eve = now >= today[MAGHRIB] ? 1 : 0;
     var h = hijriOf(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate() + eve + (S.hijri | 0));
     var weekday = (wall.getUTCDay() + eve) % 7;
+    // The calendar day itself is fasted (30 Sha'ban's Maghrib is no iftar), and so is the next one.
+    function fasted(days) { return hijriOf(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate() + days + (S.hijri | 0)).month === 8; }
     var toRamadan = P.daysToRamadan(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate() + eve + (S.hijri | 0));
     return {
       times: times, nowIndex: latest === SUNRISE ? -1 : latest, nextIndex: next, nextTime: times[next],
@@ -199,6 +215,7 @@
       // Thursday's Maghrib to Friday's.
       friday: wall.getUTCDay() === 5 && !eve, kahf: weekday === 5, weekday: weekday,
       hijriDay: h.day, hijriMonth: h.month, hijriYear: h.year, ramadan: h.month === 8, toRamadan: toRamadan,
+      ramadanDay: fasted(0), ramadanTomorrow: fasted(1),
       qibla: P.qibla(city.lat, city.lng), wall: wall
     };
   }
@@ -297,6 +314,34 @@
       s.style.display = list[i] ? '' : 'none';
     }
   }
+
+  /**
+   * One line at px (in the viewer's text size), or as much smaller as room asks, down to floor; only then is it cut.
+   * Measured on a canvas, so nothing is laid out. font: "500 Xpx Alexandria". Until the font has loaded the widths are
+   * the fallback's, so what is built before that is fitted again then (refit).
+   */
+  var fitted = [];
+  function fit(e, px, floor, room, font) {
+    var ts = TEXT_STEPS.indexOf(S.textSize) < 0 ? 1 : S.textSize / 100, size = px * ts, s = e.textContent;
+    e._fit = [px, floor, room, font];
+    if (fitted && fitted.indexOf(e) < 0) fitted.push(e);
+    while (size > floor && fontWidth(s, size, font) > room - 1) size = Math.max(floor, size - 0.5);
+    e.style.fontSize = size === px * ts ? '' : size + 'px';
+  }
+  function refit() {
+    var list = fitted || [];
+    fitted = null;
+    list.forEach(function (e) { if (e._fit && document.body.contains(e)) fit(e, e._fit[0], e._fit[1], e._fit[2], e._fit[3]); });
+  }
+  function fontWidth(s, px, font) {
+    textWidth('', px);   // makes the canvas
+    measure.font = font.replace('X', px);
+    return measure.measureText(s).width;
+  }
+  /** Time left without seconds, rounded up as on Home. */
+  function leftText(whenMs, nowMs) { return Text.durationUp(Text.secondsUntil(whenMs, nowMs)); }
+  /** The fast's weekday for fastHome: null once the Hijri date shown beside it has turned to that day. */
+  function fastDay(d, f) { return d.weekday === f.weekday ? null : f.weekday; }
 
   // ---------------------------------------------------------------- focus
 
@@ -402,7 +447,8 @@
     if (!marcellusDigits()) {
       if (a.head !== '') { a.head = ''; a.count.style.paddingLeft = ''; a.count.style.fontSize = ''; }
     } else {
-      var head = count.slice(0, -2);
+      // Without seconds nothing moves, so its own width centres it (10:00 is much wider than the average).
+      var head = seconds ? count.slice(0, -2) : count + ' ';
       if (head !== a.head) {
         // Ten hours or more ("10:00:00" is 575px at 120px) would overflow the 520px arch: a little smaller until it
         // fits (Afnon's TCL fix). Measured with the minutes and seconds as zeros, the widest digit in Marcellus, so
@@ -410,8 +456,10 @@
         var px = hours ? 120 : 150, zeros = textWidth(count.replace(/[0-9]{2}:[0-9]{2}$/, '00:00'), px);
         if (zeros > 500) px = Math.floor(px * 500 / zeros);
         a.count.style.fontSize = px === (hours ? 120 : 150) ? '' : px + 'px';
-        var w = textWidth(head, px) + textWidth('0123456789', px) / 5;
-        a.count.style.paddingLeft = Math.max(0, Math.round((520 - w) / 2)) + 'px';
+        var w = seconds ? textWidth(head, px) + textWidth('0123456789', px) / 5 : textWidth(count, px);
+        // Zeros are far wider than the average: 10:00 centred for the average would lose the end of its last one.
+        var most = seconds ? textWidth(head + '00', px) : w;
+        a.count.style.paddingLeft = Math.max(0, Math.round(Math.min((520 - w) / 2, 520 - most - 1))) + 'px';
         // Until the font has loaded, the width is the fallback's: measure again next second.
         a.head = document.fonts && document.fonts.status !== 'loaded' ? null : head;
       }
@@ -618,13 +666,14 @@
   /** Seconds before each new try. */
   var LIVE_AGAIN = [2, 5, 10];
 
-  function liveGet(url, cb) {
+  /** own: one of the app's own files, which the TV answers with status 0 (file://). */
+  function liveGet(url, cb, own) {
     var x = new XMLHttpRequest();
     x.open('GET', url);
     x.timeout = 8000;
-    x.onload = function () { cb(x.status === 200 ? x.responseText : null); };
+    x.onload = function () { cb(x.status === 200 || own && x.status === 0 && x.responseText ? x.responseText : null); };
     x.onerror = x.ontimeout = function () { cb(null); };
-    x.send();
+    try { x.send(); } catch (e) { cb(null); }
   }
   function liveSet(s) {
     Live.state = s;
@@ -895,7 +944,7 @@
     styleRadio();
     updateWifi();
     styleUpdate();
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { home.clockW = 0; fitHeader(); home.cellsKey = ''; fitCells(); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { refit(); home.clockW = 0; fitHeader(); home.cellsKey = ''; fitCells(); });
   }
 
   /**
@@ -969,10 +1018,10 @@
    * prayer strip. Back closes it and the radio carries on.
    */
   function buildRadioCard(parent) {
+    home.radioDim = el('div', 'homedim', parent);
     var r = home.radio = placeEnd(el('div', 'radio pop', parent), 96, 56 + 72 + 24, 720);
     var top = el('div', 'row', r);
     home.bars = bars(top, 5, 72, 64);
-    home.bars.style.color = 'var(--gold)';
     var words = el('div', 'words col', top);
     el('div', 'lbl caps', words, t.radio());
     home.rTitle = el('div', 'title dispb nowrap', words);
@@ -995,7 +1044,10 @@
     el('span', 'gap', dark);
     el('span', null, dark, t.screenOff());
     dark._ok = function () { closeRadioCard(true); screenOff(true); };
-    el('div', 'note', r, t.radioNoteLg());
+    // Too long for one line: broken between its two sentences, not before the last word.
+    var says = t.radioNoteLg();
+    if (fontWidth(says, 20 * (S.textSize / 100), '400 Xpx Alexandria') > 640) says = says.replace(t.sep(), '\n');
+    el('div', 'note', r, says);
     play._focus = pick._focus = dark._focus = function () { setArchFocused(false); radioHints(); };
     home.cardBtns = [play, pick, dark];
     Radio.listeners.push(styleRadio);
@@ -1005,6 +1057,8 @@
     if (home.rcOpen || home.card) return;
     home.rcOpen = true;
     home.radio.classList.add('open');
+    home.radioDim.classList.add('on');
+    fitRadioCard();
     styleRadio();
     focus(home.play);
   }
@@ -1012,7 +1066,20 @@
     if (!home.rcOpen) return;
     home.rcOpen = false;
     home.radio.classList.remove('open');
+    home.radioDim.classList.remove('on');
     if (focusPill) focus(home.radioPill);
+  }
+  /** One size for the three buttons' words, as large as the card's width allows with the longer of Play and Stop. */
+  function fitRadioCard() {
+    var F = '400 Xpx Alexandria', px = 24 * (S.textSize / 100), words;
+    do {
+      words = Math.max(fontWidth(t.radioPlay(), px, F), fontWidth(t.radioStop(), px, F));
+      home.playLabel.style.minWidth = Math.ceil(words) + 'px';
+      words += fontWidth(t.stationRow(), px, F) + fontWidth(t.screenOff(), px, F);
+      home.cardBtns.forEach(function (b) { b.style.fontSize = px + 'px'; });
+      px -= 0.5;
+      // Each button: 44 of padding, 4 of border, its icon and the gap (38); 24 between them.
+    } while (px >= 18 && words + 3 * 86 + 2 * 24 > 720 - 2 * 38 - 4);
   }
   /** ◀▶ move along the three buttons (mirrored in Arabic); Back closes the card. */
   function radioCardKey(k) {
@@ -1057,7 +1124,8 @@
   // ---------------------------------------------------------------- launcher: the apps (Apps.java)
 
   var Apps = { list: [], key: '', loaded: false, badIcon: {} };
-  var FAV_SLOTS = 4;
+  /** Home's favourites row is never shorter than FAV_SLOTS (other apps fill it) nor longer than FAV_MAX. */
+  var FAV_SLOTS = 4, FAV_MAX = 6;
   var DEFAULT_FAVS = ['youtube.leanback.v4', 'net.mbc.shahid-lgapp', 'com.webos.app.browser', 'com.webos.app.livetv'];
   /** Home's "More" row picks these first (minus favourites), then fills from the rest. */
   var MORE_FIRST = ['com.webos.app.hdmi1', 'com.webos.app.photovideo', 'com.webos.app.music', 'com.palm.app.settings',
@@ -1118,7 +1186,7 @@
     favs.forEach(function (id) { var a = appById(id); if (a) out.push(a); });
     Apps.list.forEach(function (a) { if (favs.indexOf(a.id) < 0) rest.push(a); });
     var order = null;
-    try { order = new Intl.Collator(t.ar ? 'ar' : 'en'); } catch (e) { /* code-point order below */ }
+    try { order = new Intl.Collator(t.lang); } catch (e) { /* code-point order below */ }
     rest.sort(function (a, b) {
       var x = appName(a), y = appName(b);
       return order ? order.compare(x, y) : x < y ? -1 : x > y ? 1 : 0;
@@ -1130,12 +1198,12 @@
     return null;
   }
   function appName(a) { return t.appName(a.id, a.title); }
-  /** At most four, in Home order. Uninstalled ones are kept, so a reinstall brings them back (Apps.favourites). */
-  function savedFavs() { return (S.favs || DEFAULT_FAVS).slice(0, FAV_SLOTS); }
-  /** Always four for Home: the saved favourites that are installed, topped up from the rest (Apps.slots). */
+  /** At most six, in Home order. Uninstalled ones are kept, so a reinstall brings them back (Apps.favourites). */
+  function savedFavs() { return (S.favs || DEFAULT_FAVS).slice(0, FAV_MAX); }
+  /** Four to six for Home: the saved favourites that are installed, topped up to four from the rest (Apps.slots). */
   function favSlots() {
     var out = [];
-    savedFavs().forEach(function (id) { var a = appById(id); if (a && out.length < FAV_SLOTS) out.push(a); });
+    savedFavs().forEach(function (id) { var a = appById(id); if (a) out.push(a); });
     sortedApps().forEach(function (a) { if (out.length < FAV_SLOTS && out.indexOf(a) < 0) out.push(a); });
     return out;
   }
@@ -1174,7 +1242,7 @@
 
   // ---------------------------------------------------------------- Home's favourites and More rows
 
-  /** The two rows under the prayer strip: four favourites, then five more apps and All apps (MainActivity). */
+  /** The two rows under the prayer strip: four to six favourites, then five more apps and All apps (MainActivity). */
   function buildHomeApps(parent) {
     var lf = home.favLabel = place(el('div', 'rowlbl caps approw', parent, t.fav()), 760, 476);
     lf.style.lineHeight = '30px';
@@ -1182,9 +1250,9 @@
     lm.style.lineHeight = '30px';
     home.favs = [];
     home.more = [];
-    var fw = (1064 - 3 * 24) / 4, mw = (1064 - 5 * 20) / 6, i;
-    for (i = 0; i < FAV_SLOTS; i++) {
-      var f = place(el('div', 't r4 favtile approw', parent), 760 + i * (fw + 24), 520, fw, 150);
+    var mw = (1064 - 5 * 20) / 6, i;
+    for (i = 0; i < FAV_MAX; i++) {
+      var f = el('div', 't r4 favtile approw', parent);
       f._i = i;
       f._focus = favFocus;
       home.favs.push(f);
@@ -1200,7 +1268,8 @@
     var atop = el('div', 'atop', all);
     atop.appendChild(icon('grid', 26, 2));
     all._count = el('span', null, atop);
-    all._label = el('div', 'nm', all, t.allTitle());
+    all._label = el('div', 'nm', all, t.allShort());
+    fit(all._label, 20, 18, mw - 28, '400 Xpx Alexandria');
     all._ok = function () { show('apps'); };
     fillHomeApps();
   }
@@ -1209,28 +1278,57 @@
   function fillHomeApps() {
     if (!home.favs) return;
     var favs = favSlots(), more = moreApps(favs, 5), i;
-    for (i = 0; i < FAV_SLOTS; i++) appTile(home.favs[i], favs[i], 60, true);
-    for (i = 0; i < 5; i++) appTile(home.more[i], more[i], 28, false);
+    // Every favourite in view: four are the design's 248px tiles, five and six share the same width, a step smaller each.
+    var count = Math.max(FAV_SLOTS, favs.length), fw = (1064 - (count - 1) * 24) / count;
+    home.favCount = Math.min(count, favs.length);
+    for (i = 0; i < FAV_MAX; i++) {
+      place(home.favs[i], 760 + Math.min(i, count - 1) * (fw + 24), 520, fw, 150);
+      appTile(home.favs[i], favs[i], 60, count);
+    }
+    for (i = 0; i < 5; i++) appTile(home.more[i], more[i], 28, 0);
     var all = home.more[5];
     setText(all._count, Apps.loaded ? t.d(Apps.list.length) : '…');
   }
 
-  function appTile(e, a, size, big) {
-    var id = a ? a.id + '|' + appName(a) + '|' + !!Apps.badIcon[a.id] : '';
+  /** count: how many favourites share the row (0 for a More tile). */
+  function appTile(e, a, size, count) {
+    var icons = count > 0 && S.favIcons;
+    var id = a ? [a.id, appName(a), !!Apps.badIcon[a.id], count, icons].join('|') : '';
     if (e._key === id) return;
     e._key = id;
     e.textContent = '';
     e._app = a || null;
     e.style.visibility = a ? '' : 'hidden';
     if (!a) { e._ok = null; return; }
-    appIcon(e, a, size);
-    nameEl(e, 'nm' + (big ? ' nowrap' : ''), appName(a));
+    e.classList.toggle('icononly', icons);
+    appIcon(e, a, icons ? 72 : size);
+    var step = count - FAV_SLOTS, pad = 24 - 4 * step;
+    if (count) e.style.paddingLeft = e.style.paddingRight = icons ? '0' : pad + 'px';
+    // As icons only the name is in the hints.
+    if (!icons) {
+      var name = appName(a), n = nameEl(e, 'nm' + (count ? ' nowrap' : ''), name);
+      if (count) {
+        var px = (t.ar ? 30 : 28) - 2 * step;
+        n.style.fontSize = '';
+        e.style.setProperty('--fav', px + 'px');
+        fit(n, px, 20, (1064 - (count - 1) * 24) / count - 2 * pad, '500 Xpx Alexandria');
+      } else {
+        // A single long word ("Downloader") shrinks rather than being cut in the middle.
+        var word = name.split(' ').reduce(function (x, y) { return y.length > x.length ? y : x; }), ts = S.textSize / 100, mpx = 20 * ts;
+        while (mpx > 18 && fontWidth(word, mpx, '400 Xpx Alexandria') > (1064 - 5 * 20) / 6 - 29) mpx -= 0.5;
+        if (mpx !== 20 * ts) n.style.fontSize = mpx + 'px';
+      }
+    }
     e._ok = function () { launchApp(a.id); };
   }
-  /** An app's name; a Latin one reads left to right, so it is cut at its end (Apps.isLatin). */
+  /**
+   * An app's name, at the tile's start in either script («YouTube» sits right in Arabic, under its icon); a Latin one
+   * reads left to right, so it is cut at its end (Apps.isLatin).
+   */
   function nameEl(parent, cls, name) {
     var n = el('div', cls, parent, name);
     if (!/[؀-ۿ]/.test(name)) n.dir = 'ltr';
+    n.style.textAlign = rtl ? 'right' : 'left';
     return n;
   }
 
@@ -1264,7 +1362,7 @@
    * the front; the screens are rebuilt only if something changed.
    */
   function loadApps() {
-    if (!TV) return setTimeout(function () { gotApps(STUB_APPS.map(function (a) { return { id: a[0], title: a[1] }; })); }, 200);
+    if (!TV) return setTimeout(function () { gotApps(STUB_APPS.map(function (a) { return { id: a[0], title: a[1], removable: !/^com\./.test(a[0]) }; })); }, 200);
     luna('luna://com.webos.applicationManager/listLaunchPoints', {}, function (r) {
       if (!r.returnValue || !r.launchPoints) {
         note('app list denied: ' + (r.errorText || JSON.stringify(r).slice(0, 120)));
@@ -1279,7 +1377,7 @@
       var a = points[i];
       if (!a.id || HIDDEN_IDS[a.id] || seen[a.id]) continue;
       seen[a.id] = 1;
-      list.push({ id: a.id, title: a.title || a.id });
+      list.push({ id: a.id, title: a.title || a.id, removable: a.removable === true && a.systemApp !== true });
     }
     if (TV) EXTRA_APPS.forEach(function (a) { if (!seen[a.id]) list.push(a); });
     var key = list.map(function (a) { return a.id + a.title; }).join('|');
@@ -1291,7 +1389,7 @@
     fillHomeApps();
     if (screen === home && app) {
       // The focused tile may now hold another app (its hint says which), or none.
-      if (cur._app) cur._focus(); else focus(home.foot);
+      if (cur._app) cur._focus(); else focus(home.favs.indexOf(cur) >= 0 ? home.favs[home.favCount - 1] : home.foot);
     }
     if (allv.built) {
       fillAllApps();
@@ -1409,7 +1507,7 @@
     var fast = home.fast = fastUpcoming(day, now);
     var chip = home.fastChip;
     if (fast) {
-      setText(home.fastChipText, t.fastHome(fast.kind, fast.day, fast.weekday, fast.tomorrow));
+      setText(home.fastChipText, t.fastHome(fast.kind, fast.day, fastDay(day, fast), fast.tomorrow));
       setIcon(home.fastChipIcon, FAST_ICONS[fast.kind]);
       chip.classList.toggle('unread', S.fastOpened !== fast.key);
     }
@@ -1426,7 +1524,10 @@
     if (day.kahf) sub2 = t.kahf();
     else if (day.toRamadan > 0) sub2 = t.ramadanIn(day.toRamadan);
     if (day.ramadan) {
-      sub2 = t.suhoorEnds(clockText(day.suhoorEnd));
+      // At night, tonight's suhoor; by day Friday keeps Al-Kahf, and the suhoor is tomorrow's: none on the last day.
+      var fasting = now >= day.times[FAJR] && now < day.times[MAGHRIB], until = clockText(day.suhoorEnd);
+      if (!fasting) sub2 = t.suhoorEnds(until);
+      else if (!day.kahf) sub2 = day.ramadanTomorrow ? t.suhoorTomorrow(until) : '';
       if (day.nextIndex === MAGHRIB) {
         label = t.iftarIn();
         name = t.iftar();
@@ -1442,16 +1543,23 @@
     for (var i = 0; i < 6; i++) {
       var c = home.cells[i];
       var tag = i === day.nowIndex ? t.nowTag() : (i === day.nextIndex ? t.nextTag() : '');
-      if (day.ramadan && i === FAJR) tag = t.suhoorTag();
-      if (day.ramadan && i === MAGHRIB) tag = t.iftarTag();
+      // After Isha the Fajr shown is tomorrow's; the Maghrib is always today's.
+      if (i === FAJR && (day.times[FAJR] > day.times[MAGHRIB] ? day.ramadanTomorrow : day.ramadanDay)) tag = t.suhoorTag();
+      if (day.ramadanDay && i === MAGHRIB) tag = t.iftarTag();
       var past = i !== day.nextIndex && day.times[i] <= now;
       var cls = i === day.nowIndex ? 'now' : i === day.nextIndex ? 'next' : past ? 'past' : '';
       if (c.cls !== cls) { c.cls = cls; c.el.className = 'cell ' + cls; }
-      setText(c.tag, tag);
+      if (c.tag._t !== tag) { setText(c.tag, tag); fitTag(c.tag); }
       setText(c.nm, n[i]);
       setTime(c.tm, day.times[i]);
     }
     fitCells();
+  }
+
+  /** A cell's tag keeps to one line (SUHOOR and BERIKUT with their letter-spacing are the longest). */
+  function fitTag(e) {
+    e.style.fontSize = '';
+    for (var px = 20 * S.textSize / 100; px > 16 && e.scrollWidth > e.clientWidth; px -= 0.5) e.style.fontSize = px + 'px';
   }
 
   /** The six times share the largest size (44 to 30px) at which the widest of them, ص/م and all, fits its cell. */
@@ -1507,7 +1615,11 @@
     // While the live panel is on, its buttons stand where the two rows of apps were.
     var living = Live.place >= 0;
     var head = home.header, hi = head.indexOf(cur), fi = home.favs.indexOf(cur), mi = home.more.indexOf(cur);
-    var lastFav = home.lastFav == null ? 0 : home.lastFav;
+    // The header reaches the favourites' second, next-to-last and last tile, however many there are (four to six), and
+    // the way back up from each of those lands on the button it came down from.
+    var n = home.favCount || 1, last = n - 1, end = Math.max(3, last);
+    var lastFav = Math.min(last, home.lastFav || 0);
+    var under = [0, 1, n > 4 ? last - 1 : 2, last, last];
     var chips = living ? [] : [home.fastChip, home.updChip].filter(function (c) { return c.style.display !== 'none'; });
     var chip = chips[0] || null, ci = chips.indexOf(cur);
     if (ci >= 0) to = toStart ? chips[ci - 1] || home.foot : toEnd ? chips[ci + 1] || null : up ? head[0] : down ? tileNear(home.favs, lastFav) : null;
@@ -1516,16 +1628,16 @@
     else if (cur === home.foot) to = toEnd || down ? (living ? home.lFull : tileNear(home.favs, lastFav)) : up ? head[0] : null;
     else if (hi >= 0) {
       to = toStart ? (hi > 0 ? head[hi - 1] : home.foot) : toEnd ? head[hi + 1] || null
-        : down ? (living ? home.lFull : tileNear(home.favs, Math.min(hi, FAV_SLOTS - 1))) : null;
+        : down ? (living ? home.lFull : tileNear(home.favs, under[hi])) : null;
     } else if (cur === home.lFull) to = toStart ? home.foot : toEnd ? home.lOther : up ? home.livePill : null;
     else if (cur === home.lOther) to = toStart ? home.lFull : toEnd ? home.lStop : up ? home.livePill : null;
     else if (cur === home.lStop) to = toStart ? home.lOther : up ? home.livePill : null;
     else if (fi >= 0) {
       to = toStart ? (fi > 0 ? home.favs[fi - 1] : home.foot) : toEnd ? home.favs[fi + 1] || null
-        : up ? head[Math.min(fi, head.length - 1)] : down ? tileNear(home.more, Math.round(fi * 5 / 3)) : null;
+        : up ? head[fi === end ? 4 : fi === end - 1 ? 2 : fi > 0 ? 1 : 0] : down ? tileNear(home.more, Math.round(fi * 5 / end)) : null;
     } else if (mi >= 0) {
       to = toStart ? (stepRow(home.more, mi, -1) || home.foot) : toEnd ? stepRow(home.more, mi, 1)
-        : up ? tileNear(home.favs, Math.round(mi * 3 / 5)) : null;
+        : up ? tileNear(home.favs, Math.round(mi * end / 5)) : null;
     } else to = home.foot;
     if (to && to.style.visibility !== 'hidden') focus(to);
   }
@@ -1534,8 +1646,8 @@
 
   /**
    * Five columns, three rows in view, paging a row at a time. The info bar names the focused app and its place in
-   * favourites. Hold OK arranges favourites: a favourite moves earlier or later; any other app can take a
-   * favourite's place (Home always has four). The chip shows the next prayer and opens Prayer day; Back returns Home.
+   * favourites. Hold OK arranges favourites (moved, added up to six, removed down to four, or put in another's place) and
+   * uninstalls apps the viewer installed. The chip shows the next prayer and opens Prayer day; Back returns Home.
    */
   var ALL_COLS = 5, ALL_ROWS = 3, ALL_TOP = 200, ALL_H = 168, ALL_GAP = 32;
   var allv = screens.apps = {
@@ -1556,7 +1668,7 @@
     var back = allv.back = place(el('div', 't gear', e), 96, 56, 72, 72);
     back.appendChild(icon('back', 32, 2, 'flip'));
     back._ok = function () { show('home'); };
-    back._focus = function () { allInfo(t.back(), t.hintBackHome()); };
+    back._focus = function () { allInfo(t.back(), ''); allKeys(false); };
     var head = place(el('div', 'row allhead', e), 96 + 72 + 28, 56, null, 72);
     el('div', 'dispb', head, t.allTitle());
     allv.count = el('div', 'mist count', head);
@@ -1565,7 +1677,7 @@
     allv.chipLabel = el('span', 'lbl', chip);
     allv.chipTime = el('span', 'disp tm ltr num', chip);
     chip._ok = function () { openDay(); };
-    chip._focus = function () { allInfo(t.today(), t.hintOk(t.today())); };
+    chip._focus = function () { allInfo(t.today(), ''); allKeys(false); };
     // The grid's window: three rows in view; the rows inside move a row at a time.
     // 16px wider all round than the tiles, so a focused tile's ring is not cut off.
     allv.view = place(el('div', 'allview', e), 96 - 16, ALL_TOP - 16, 1728 + 32, ALL_ROWS * (ALL_H + ALL_GAP) - ALL_GAP + 32);
@@ -1574,8 +1686,9 @@
     var who = el('div', 'col who', bar);
     allv.infoName = el('div', 'name nowrap', who);
     allv.infoNote = el('div', 'note mist', who);
-    var keys = el('div', 'hints', bar);
-    [t.hintOpen(), t.hintHold(), t.hintBackHome()].forEach(function (h) { el('span', null, keys, h); });
+    allv.keys = el('div', 'hints', bar);
+    for (var i = 0; i < 3; i++) el('span', null, allv.keys);
+    allKeys(true);
     allv.built = true;
   }
 
@@ -1603,20 +1716,25 @@
       var top = el('div', 'top', x);
       appIcon(top, a, 56);
       if (x._fav >= 0) top.appendChild(icon('star', 26, 2, 'star'));
-      nameEl(x, 'nm nowrap', appName(a));
+      fit(nameEl(x, 'nm nowrap', appName(a)), 26, 22, w - 48, '500 Xpx Alexandria');
       x._ok = function () { launchApp(a.id); };
     });
     allv.count._n = apps.length;
   }
 
+  /** The bar's keys: an app opens, and is arranged by holding OK; Back and the chip only open. */
+  function allKeys(app) { setHints(allv.keys, app ? [t.hintOpen(), t.hintHold(), t.hintBackHome()] : [t.hintOpen(), t.hintBackHome()]); }
   function allInfo(name, note) {
     setText(allv.infoName, name);
     allv.infoName.style.direction = /[؀-ۿ]/.test(name) ? 'rtl' : 'ltr';
     allv.infoName.style.textAlign = rtl ? 'right' : 'left';
     setText(allv.infoNote, note);
+    allv.infoNote.style.display = note ? '' : 'none';
   }
   function allTileFocus() {
-    if (this._app) allInfo(appName(this._app), this._fav >= 0 ? t.favNote(this._fav + 1) : t.notFav());
+    if (!this._app) return;
+    allInfo(appName(this._app), this._fav >= 0 ? t.favNote(this._fav + 1) : t.notFav());
+    allKeys(true);
   }
 
   function allCount() { return allv.count && allv.count._n || 0; }
@@ -1670,7 +1788,7 @@
     var now = Date.now() + home.shift;
     if (!home.day || Text.secondsUntil(home.day.nextTime, now) === 0) home.day = dayAt(now + 1000);
     setText(allv.chipLabel, t.chip(names(home.day)[home.day.nextIndex]));
-    setText(allv.chipTime, t.d(Text.duration(Text.secondsUntil(home.day.nextTime, now), false)));
+    setText(allv.chipTime, t.d(leftText(home.day.nextTime, now)));
   }
 
   /** Hold OK on an app: the arrange list (AllAppsActivity.openMenu), over the grid. */
@@ -1680,20 +1798,53 @@
     if (at >= 0) {
       if (at > 0) { labels.push(t.moveEarlier()); acts.push(function () { swapFav(favs, at, at - 1); }); }
       if (at < favs.length - 1) { labels.push(t.moveLater()); acts.push(function () { swapFav(favs, at, at + 1); }); }
+      // At four, another app would only take its place on Home's row.
+      if (favs.length > FAV_SLOTS) { labels.push(t.removeFav()); acts.push(function () { favs.splice(at, 1); saveFavs(favs); }); }
     } else {
+      // At the end of Home's row; «تقديمه» brings it forward.
+      if (favs.length < FAV_MAX) { labels.push(t.addFav()); acts.push(function () { favs.push(a.id); saveFavs(favs); }); }
       favs.forEach(function (id, j) {
         var f = appById(id);
         labels.push(t.putInPlaceOf(f ? appName(f) : id));
         acts.push(function () { favs[j] = a.id; saveFavs(favs); });
       });
     }
+    if (removable(a)) { labels.push(t.uninstall()); acts.push('uninstall'); }
     labels.push(t.cancel());
     acts.push(null);
-    openChooser(appName(a), labels, 0, function (i) {
+    openChooser(appName(a), labels, -1, function (i) {
       if (!acts[i]) return;
+      if (acts[i] === 'uninstall') return setTimeout(function () { askUninstall(a); }, 0);
       acts[i]();
       allv.focusId = a.id;
       allv.show();
+    });
+  }
+  /** Apps the viewer installed; never Afnon, nor the Homebrew Channel, whose root everything here runs on. */
+  function removable(a) { return !!a.removable && !HIDDEN_IDS[a.id] && a.id !== 'org.webosbrew.hbchannel'; }
+  /** Asked once more, with keeping it first: an app's own data goes with it. */
+  function askUninstall(a) {
+    openChooser(t.uninstallAsk(appName(a)), t.uninstallAnswers(), -1, function (i) { if (i === 1) uninstall(a); });
+  }
+  /**
+   * The boot script removes it (the page may not); the list is read again until the app is gone, 30 s at most. The focus
+   * stays the viewer's: gotApps keeps it where it is, and the bar speaks of this app only while it has the focus.
+   */
+  function uninstall(a) {
+    var name = appName(a), looks = 0;
+    function say(s) { if (screen === allv && !ch.on && cur && cur._app && cur._app.id === a.id) allInfo(name, s); }
+    say(t.uninstalling(name));
+    luna(SVC + 'uninstall', { id: a.id }, function (r) {
+      if (r.stub) STUB_APPS = STUB_APPS.filter(function (x) { return x[0] !== a.id; });
+      else if (!r.listening) { note('uninstall ' + a.id + ': the boot script is not listening'); return say(t.restartOnce()); }
+      (function look() {
+        setTimeout(function () {
+          if (!appById(a.id)) return;
+          if (++looks > 15) return say(t.uninstallFailed(name));
+          loadApps();
+          look();
+        }, 2000);
+      })();
     });
   }
   function swapFav(favs, i, j) {
@@ -1703,7 +1854,7 @@
     saveFavs(favs);
   }
   function saveFavs(favs) {
-    S.favs = favs.slice(0, FAV_SLOTS);
+    S.favs = favs.slice(0, FAV_MAX);
     saveSettings();
     fillHomeApps();
   }
@@ -1721,7 +1872,8 @@
     card.style.bottom = '56px';
     el('div', 'lbl caps', card, t.apLabel());
     var left = Text.secondsUntil(day.nextTime, now);
-    el('div', 'title dispb', card, t.apTitle(n[day.nextIndex], Math.floor((left + 59) / 60), Text.duration(left, false)));
+    el('div', 'title dispb', card, t.apTitle(n[day.nextIndex], Math.floor((left + 59) / 60), Text.durationUp(left)));
+    fitTitle(card);
     el('div', 'sub', card, t.apSub(clockText(day.nextTime)));
     var btns = el('div', 'btns', card);
     var ok = el('div', 't cbtn fill', btns, t.apOk());
@@ -1733,7 +1885,15 @@
     home.cardDay = go;
     home.cardReturn = cur;
     focus(ok);
-    setHints(home.hints, [t.hintOk(t.apOk()), t.hintBackHome().replace(t.home(), t.dismiss())]);
+    setHints(home.hints, [t.hintOk(t.apOk()), t.hintClose()]);
+  }
+  /** A card's title a little smaller if that keeps it to one line, rather than one word alone on a second. */
+  function fitTitle(card) {
+    var e = card.querySelector('.title'), px = parseFloat(getComputedStyle(e).fontSize), size = px;
+    e.style.whiteSpace = 'nowrap';
+    while (size > 34 && e.scrollWidth > e.clientWidth) e.style.fontSize = (size -= 1) + 'px';
+    if (e.scrollWidth > e.clientWidth) e.style.fontSize = '';
+    e.style.whiteSpace = '';
   }
   function dismissReminder() {
     if (!home.card) return;
@@ -1787,10 +1947,10 @@
     row.appendChild(icon(FAST_ICONS[kind], quiet ? 52 : 64, 1.6, 'ficon'));
     var words = el('div', 'fwords', row);
     el('div', 'lbl caps', words, t.fastLabel());
-    // One wording with Home's chip; English keeps its short title while the fast is tomorrow (the weekday would wrap
-    // it, and the last row names it anyway).
+    // One wording with Home's chip, without the weekday: the last row names it.
     el('div', 'title dispb', words, quiet || (!t.ar && f.tomorrow) ? t.fastTitle(kind, f.day)
-      : t.fastHome(kind, f.day, f.weekday, f.tomorrow));
+      : t.fastHome(kind, f.day, null, f.tomorrow));
+    fitTitle(card);
     var detail = t.fastDetail(kind, f.day);
     if (detail) el('div', 'sub', words, detail);
     var dots = P.fastDots(kind, f.day);
@@ -1818,7 +1978,7 @@
     home.cardOk = home.cardDay = ok;
     home.cardReturn = cur;
     focus(ok);
-    setHints(home.hints, [t.hintOk(t.apOk()), t.hintBackHome().replace(t.home(), t.dismiss())]);
+    setHints(home.hints, [t.hintOk(t.apOk()), t.hintClose()]);
     clearTimeout(home.cardTimer);
     home.cardTimer = setTimeout(function () { if (home.card === card) dismissReminder(); },
       mode === 'pinned' ? PINNED_CARD_MS : short ? QUIET_CARD_MS : FAST_CARD_MS);
@@ -1874,7 +2034,8 @@
   function buildDay() {
     var e = day.el = el('div', 'screen', stage);
     e.id = 'day';
-    day.arch = buildArch(e, 500, 24, 16, 'var(--mist)', 0);
+    // The arch's words and the hint line sit where Home has them, so nothing shifts when this screen opens over it.
+    day.arch = buildArch(e, 488, 24, 16, 'var(--mist)', 0);
     var head = place(el('div', 'col', e), 760, 56);
     var title = el('div', 'dispb', head, t.dayTitle());
     title.style.cssText = 'font-size:64px;line-height:1.1';
@@ -1896,12 +2057,12 @@
     dl.style.cssText = 'font-size:' + fs(24);
     dp._ok = openDayTimes;
     dp._focus = function () { setHints(day.hints, [t.hintOk(t.day('open')), t.day('hintDetails')]); };
-    setTimeout(function () { dp.style[rtl ? 'left' : 'right'] = (96 + pill.offsetWidth + 16) + 'px'; }, 0);
+    setTimeout(function () { dp.style[rtl ? 'left' : 'right'] = (96 + pill.offsetWidth + 28) + 'px'; }, 0);
 
     day.rows = [];
     for (var i = 0; i < 6; i++) day.rows.push(dayRow(e, i));
     buildQibla(e);
-    day.hints = hintsEl(e, 760, 976);
+    day.hints = hintsEl(e, 760, 962);
   }
 
   function dayRow(parent, i) {
@@ -1980,7 +2141,7 @@
     renderCountdown(day.arch, day.d, now, false);
     for (var i = 0; i < 6; i++) {
       var r = day.rows[i], s = r.state;
-      setText(r.st, s === 1 ? t.rowNow() : s === 0 ? t.passed(i === SUNRISE) : t.in(Text.duration(Text.secondsUntil(day.d.times[i], now), false)));
+      setText(r.st, s === 1 ? t.rowNow() : s === 0 ? t.passed(i === SUNRISE) : t.in(leftText(day.d.times[i], now)));
     }
   }
 
@@ -2003,12 +2164,16 @@
       setTime(r.tm, d.times[i]);
       paintBell(i);
     }
-    setText(day.degrees, t.d(Math.round(d.qibla) + '°'));
+    // One column for the times, so the words beside them line up.
+    var widest = 120;
+    day.rows.forEach(function (r) { r.tm.style.minWidth = ''; widest = Math.max(widest, Math.ceil(r.tm.offsetWidth)); });
+    day.rows.forEach(function (r) { r.tm.style.minWidth = widest + 'px'; });
     var facing = S.facing;
     setText(day.roomLabel, t.roomButton(facing >= 0));
     if (facing < 0) {
       // Room direction unknown: north-up, as in the design.
       setDial(day.dial, d.qibla, null);
+      setText(day.degrees, t.d(Math.round(d.qibla) + '°'));
       setText(day.northLabel, t.north());
       setText(day.direction, t.qiblaDirection(d.qibla));
       setText(day.qHint, t.qiblaHint());
@@ -2016,10 +2181,14 @@
       // The top of the dial is the TV, so the needle points the way to turn from the sofa.
       var rel = (((d.qibla - facing) % 360) + 360) % 360;
       setDial(day.dial, rel, (360 - facing) % 360);
+      // How far to turn from the TV, as the needle and the words say; not the compass bearing.
+      setText(day.degrees, t.d(Math.round(Math.min(rel, 360 - rel)) + '°'));
       setText(day.northLabel, t.tvMarker());
       setText(day.direction, t.qiblaRelative(rel));
       setText(day.qHint, t.facingLine(facing));
     }
+    // One line, or it pushes the hint onto the button.
+    fit(day.direction, 24, 18, 400 - 2 * 32, '400 Xpx Alexandria');
   }
 
   function dayKey(k) {
@@ -2225,6 +2394,9 @@
     var night = m.fajrNext - m.maghrib;
     m.half = Math.round(m.maghrib + night / 2);
     m.lastThird = Math.round(m.maghrib + night * 2 / 3);
+    // On short summer nights (Zurich in June) Isha comes in after the middle of the night: it then has no chosen time,
+    // only its necessity time from the start, and the middle of the night is not one of its marks.
+    var chosen = m.half > m.isha;
 
     var n = m.names = t.prayerNames();
     if (back === 0 && dayAt(nowMs).friday) n[DHUHR] = t.jumuah();
@@ -2234,8 +2406,8 @@
       wZen = new Win('zenith', m.zenith, m.dhuhr, W_STRICT), wDhuhr = new Win('dhuhr', m.dhuhr, m.asr, W_PRAYER),
       wAsr = new Win('asr', m.asr, m.yellow, W_PRAYER), wAfterAsr = new Win('afterAsr', m.asr, m.maghrib, W_SOFT),
       wYellow = new Win('yellow', m.yellow, m.maghrib, W_NEED, true), wMaghrib = new Win('maghrib', m.maghrib, m.isha, W_PRAYER),
-      wIsha = new Win('isha', m.isha, m.half, W_PRAYER), wNeed = new Win('ishaNeed', m.half, m.fajrNext, W_NEED);
-    m.wins = [wFajr, wAfterFajr, wSun, wDuha, wZen, wDhuhr, wAsr, wAfterAsr, wYellow, wMaghrib, wIsha, wNeed];
+      wIsha = new Win('isha', m.isha, m.half, W_PRAYER), wNeed = new Win('ishaNeed', chosen ? m.half : m.isha, m.fajrNext, W_NEED);
+    m.wins = [wFajr, wAfterFajr, wSun, wDuha, wZen, wDhuhr, wAsr, wAfterAsr, wYellow, wMaghrib].concat(chosen ? [wIsha, wNeed] : [wNeed]);
     m.main = m.wins.filter(function (w) { return w.kind !== W_SOFT; });
 
     m.nextStart = m.fajrNext;
@@ -2266,8 +2438,9 @@
     p.segs.push(wMaghrib);
     pages.push(p);
     p = page(n[5], n[5], n[0], m.isha, m.fajrNext);
-    p.marks.push(m.half, m.lastThird); p.markNames.push(t.day('half'), t.day('lastThird'));
-    p.segs.push(wIsha, wNeed);
+    if (chosen) { p.marks.push(m.half); p.markNames.push(t.day('half')); p.segs.push(wIsha); }
+    p.marks.push(m.lastThird); p.markNames.push(t.day('lastThird'));
+    p.segs.push(wNeed);
     p.extra = [t.day('lastThird.row'), t.day('lastThird.why'), t.day('from', dtTm(m, m.lastThird))];
     pages.push(p);
     m.nowPage = 0;
@@ -2388,7 +2561,8 @@
     function v(n) { return cs.getPropertyValue(n).trim(); }
     DT_C = {
       key: key, l950: v('--side'), l900: v('--lapis9'), l800: v('--lapis8'), l700: v('--lapis7'), l800_60: v('--past'),
-      ink: v('--ink'), mist: v('--mist'), gold: v('--gold'), line: v('--line'), cur: v('--now-bg'), curText: v('--now-fg')
+      ink: v('--ink'), mist: v('--mist'), gold: v('--gold'), line: v('--line'), cur: v('--now-bg'), curText: v('--now-fg'),
+      foc: v('--focus-bg'), focText: v('--focus-fg'), ringC: v('--ring'), night: html.classList.contains('night')
     };
     DT_C.hatch = dtHatch(10, DT_C.l950, dtAlpha(DT_C.mist, 0.75), 3.2);
     DT_C.hatchSoft = dtHatch(13, null, dtAlpha(DT_C.mist, 0.42), 2);
@@ -2549,6 +2723,13 @@
     g.restore();
   }
 
+  /** At night the current window's dim fill is close to its neighbours': a line along both its edges marks it. */
+  function nightEdges(g, cv, a, b, R, rw) {
+    if (!DT_C.night) return;
+    strokeCurve(g, cv, a, b, R + rw / 2 - 1.5, 3, DT_C.ink);
+    strokeCurve(g, cv, a, b, R - rw / 2 + 1.5, 3, DT_C.ink);
+  }
+
   /** The windows along a curve: fills, the focused one in gold, the sun's times hatched, the soft track inside. */
   function ring(g, m, cv, R, rw, focused) {
     var c = DT_C, ci = dtCurrentMain(m), cur = ci >= 0 ? m.main[ci] : null;
@@ -2556,13 +2737,14 @@
       if (w.kind === W_STRICT) return;
       var gp = Math.max(0.6, (w.b - w.a) * 0.004);
       if (w === focused && !w.isStrict()) {
-        strokeCurve(g, cv, w.a - 1, w.b + 1, R, rw + 22, c.ink);
+        strokeCurve(g, cv, w.a - 1, w.b + 1, R, rw + 22, c.ringC);
         strokeCurve(g, cv, w.a, w.b, R, rw + 14, c.l900);
-        strokeCurve(g, cv, w.a + gp, w.b - gp, R, rw, c.gold);
+        strokeCurve(g, cv, w.a + gp, w.b - gp, R, rw, c.foc);
         return;
       }
       var col = w === cur ? c.cur : w.kind === W_FREE ? c.l800_60 : w.kind === W_NEED ? c.l800 : c.l700;
       strokeCurve(g, cv, w.a + gp, w.b - gp, R, rw, col);
+      if (w === cur) nightEdges(g, cv, w.a + gp, w.b - gp, R, rw);
       if (w.kind === W_NEED && w !== cur) {
         strokeCurve(g, cv, w.a + gp, w.b - gp, R + rw / 2 - 1, 2, c.mist, true);
         strokeCurve(g, cv, w.a + gp, w.b - gp, R - rw / 2 + 1, 2, c.mist, true);
@@ -2579,9 +2761,9 @@
     m.main.forEach(function (w) {
       if (!w.isStrict()) return;
       if (w === focused) {
-        strokeCurve(g, cv, w.a - 2, w.b + 2, R, rw + 48, c.ink);
+        strokeCurve(g, cv, w.a - 2, w.b + 2, R, rw + 48, c.ringC);
         strokeCurve(g, cv, w.a - 1, w.b + 1, R, rw + 40, c.l900);
-        strokeCurve(g, cv, w.a, w.b, R, rw + 32, c.gold);
+        strokeCurve(g, cv, w.a, w.b, R, rw + 32, c.foc);
       } else {
         strokeCurve(g, cv, w.a, w.b, R, rw + 34, dtAlpha(c.mist, 0.94));
         strokeCurve(g, cv, w.a, w.b, R, rw + 30, c.hatch);
@@ -2695,19 +2877,20 @@
     m.main.forEach(function (w) {
       if (w.kind === W_STRICT) return;
       var x1 = x(w.b), x2 = x(w.a), foc = w === f && !w.isStrict();
-      var col = foc ? c.gold : w === cur ? c.cur : w.kind === W_FREE ? c.l800_60 : w.kind === W_NEED ? c.l800 : c.l700;
+      var col = foc ? c.foc : w === cur ? c.cur : w.kind === W_FREE ? c.l800_60 : w.kind === W_NEED ? c.l800 : c.l700;
       rect(g, x1 + 1.5, Y, x2 - 1.5, Y + H, 8, col);
+      if (c.night && w === cur && !foc) outline(g, x1 + 3, Y + 1.5, x2 - 3, Y + H - 1.5, 7, c.ink, 3, false);
       if (w.kind === W_NEED && !foc && w !== cur) outline(g, x1 + 2.5, Y + 1, x2 - 2.5, Y + H - 1, 8, c.mist, 2, true);
       if (w.kind === W_FREE && !foc && w !== cur) outline(g, x1 + 2.5, Y + 1, x2 - 2.5, Y + H - 1, 8, c.line, 2, false);
       if (w.a === m.nextStart && !foc) outline(g, x1 + 3, Y + 1.5, x2 - 3, Y + H - 1.5, 7, c.gold, 3, false);
-      if (foc) outline(g, x1 - 8.5, Y - 10, x2 + 8.5, Y + H + 10, 14, c.ink, 4, false);
+      if (foc) outline(g, x1 - 8.5, Y - 10, x2 + 8.5, Y + H + 10, 14, c.ringC, 4, false);
     });
     m.main.forEach(function (w) {
       if (!w.isStrict()) return;
       var x1 = x(w.b), x2 = Math.max(x(w.a), x1 + 12);
       if (w === f) {
-        rect(g, x1, Y - 14, x2, Y + H + 14, 4, c.gold);
-        outline(g, x1 - 8, Y - 22, x2 + 8, Y + H + 22, 8, c.ink, 4, false);
+        rect(g, x1, Y - 14, x2, Y + H + 14, 4, c.foc);
+        outline(g, x1 - 8, Y - 22, x2 + 8, Y + H + 22, 8, c.ringC, 4, false);
       } else {
         hatchRect(g, x1, Y - 14, x2, Y + H + 14, 4, false);
         outline(g, x1, Y - 14, x2, Y + H + 14, 4, dtAlpha(c.mist, 0.9), 2, false);
@@ -2726,6 +2909,11 @@
       [n[4], m.maghrib, 0, 0], [n[5], m.isha, 1, 0], [n[0], m.fajrNext, 0, 2],
       [t.day('half'), m.half, 0, 1], [t.day('lastThird'), m.lastThird, 1, 1]
     ];
+    // On short summer nights the evening crowds the band's end: the last Fajr and Isha take their places first, and
+    // Maghrib, which has the free afternoon beside it, goes round them. There a tick may pass close by a label, through
+    // the space kept around it but not its words.
+    var slack = m.half <= m.isha ? 10 : 0;
+    if (slack) marks = [marks[6], marks[5], marks[0], marks[1], marks[2], marks[3], marks[4], marks[8]];
     var rowTop = [212, 268, 156, Y + H + 52], ticks = [];
     var nx = x(m.now), showNow = m.now >= m.fajr && m.now <= m.fajrNext;
     var nowS = t.day('nowAt', dtTm(m, m.now)), nowW = tw(g, nowS, 22, F_UI5) + 36;
@@ -2758,7 +2946,7 @@
         var k = r === 3 ? box(px - 5, Y + H, px + 5, tp) : box(px - 5, tp + 46, px + 5, bandTop);
         clear = fits(placed, b);
         for (q = 0; q < ticks.length; q++) if (hits(ticks[q], b)) clear = false;
-        for (q = 0; q < placed.length; q++) if (hits(placed[q], k)) clear = false;
+        for (q = 0; q < placed.length; q++) if (hits(placed[q], k) && k.r > placed[q].l + slack && k.l < placed[q].r - slack) clear = false;
         if (clear) { top = tp; right = rt; bx = b; tick = k; below = r === 3; break search; }
       }
       // Last resort below the band: step past whatever holds the place, joined to the tick by an elbow.
@@ -2803,14 +2991,14 @@
       if (s.indexOf('s.') === 0 || tw(g, s, 24, F_UI4) + 24 >= x2 - x1) return;
       var foc = w === f && !w.isStrict(), bold = foc || w === cur, cx = (x1 + x2) / 2, sw = tw(g, s, 24, bold ? F_UI6 : F_UI4);
       if (showNow && Math.abs(nx - cx) < sw / 2 + 12) {
-        var ground = foc ? c.gold : w === cur ? c.cur : w.kind === W_NEED ? c.l800 : c.l700;
+        var ground = foc ? c.foc : w === cur ? c.cur : w.kind === W_NEED ? c.l800 : c.l700;
         if (w.kind === W_FREE && !foc && w !== cur) {
           rect(g, cx - sw / 2 - 10, Y + H / 2 - 20, cx + sw / 2 + 10, Y + H / 2 + 20, 8, c.l950);
           ground = c.l800_60;
         }
         rect(g, cx - sw / 2 - 10, Y + H / 2 - 20, cx + sw / 2 + 10, Y + H / 2 + 20, 8, ground);
       }
-      var ink = foc ? c.l900 : w === cur ? c.curText : w.kind === W_NEED ? c.mist : c.ink;
+      var ink = foc ? c.focText : w === cur ? c.curText : w.kind === W_NEED ? c.mist : c.ink;
       txt(g, s, cx, Y + H / 2 + 9, 24, bold ? F_UI6 : F_UI4, ink, 'C');
     });
     // Callouts for the three short windows
@@ -2821,8 +3009,8 @@
       txt(g, dtRange(m, w.a, w.b), end ? 1824 : cx, 650, 22, F_UI4, c.mist, end ? 'R' : 'C');
     });
     if (showNow) {
-      rect(g, pc - nowW / 2, 500, pc + nowW / 2, 544, 22, c.ink);
-      txt(g, nowS, pc, 530, 22, F_UI5, c.l900, 'C');
+      rect(g, pc - nowW / 2, 500, pc + nowW / 2, 544, 22, c.cur);
+      txt(g, nowS, pc, 530, 22, F_UI5, c.curText, 'C');
     }
     // The window now (or the one picked) and, at the panel's end, the forbidden time now or next.
     var p = f || cur || m.main[0];
@@ -2850,7 +3038,7 @@
     // The windows that need a word say it on the ring itself, so no legend is needed.
     m.main.forEach(function (w) {
       if (w.kind !== W_NEED && w.kind !== W_FREE) return;
-      var ink = w === f ? c.l900 : w === cur ? c.curText : w.kind === W_NEED ? c.mist : c.ink;
+      var ink = w === f ? c.focText : w === cur ? c.curText : w.kind === W_NEED ? c.mist : c.ink;
       // The now dot keeps its place: the word takes the longer stretch of its window on either side of it.
       var at = w;
       if (w.has(m.now)) {
@@ -2868,6 +3056,7 @@
       [n[4], m.maghrib, false], [n[5], m.isha, false], [n[0], m.fajrNext, false],
       [t.day('half'), m.half, true], [t.day('lastThird'), m.lastThird, true]
     ];
+    if (m.half <= m.isha) marks.splice(7, 1);   // short nights: not one of Isha's marks (dtCompute)
     var edge = R + RW / 2, base = edge + 36, perDeg = span / 180;
     var shifts = [0, 3, -3, 6, -6, 9, -9, 12, -12, 16, -16, 20, -20, 25, -25];
     function labelBox(x0, top, anchor, name, time, night) {
@@ -2998,6 +3187,7 @@
       }
       var col = cur ? c.cur : w.kind === W_FREE ? c.l800_60 : w.kind === W_NEED ? c.l800 : c.l700;
       strokeCurve(g, cv, a + gap, b - gap, R, RW, col);
+      if (cur) nightEdges(g, cv, a + gap, b - gap, R, RW);
       if (w.kind === W_NEED && !cur) {
         strokeCurve(g, cv, a + gap, b - gap, R + RW / 2 - 1, 2, c.mist, true);
         strokeCurve(g, cv, a + gap, b - gap, R - RW / 2 + 1, 2, c.mist, true);
@@ -3109,6 +3299,11 @@
     rows.forEach(function (r, i) {
       rowIn(i);
       swatch(g, r[0], 1660, yy + 31, 44, 26);
+      // The window it is now, as its arc is drawn.
+      if (r[4] && r[0] === W_PRAYER) {
+        rect(g, 1616, yy + 18, 1660, yy + 44, 6, c.cur);
+        if (c.night) outline(g, 1616, yy + 18, 1660, yy + 44, 6, c.ink, 2, false);
+      }
       txt(g, r[1], 1600, yy + 41, 28, F_UI5, c.ink, 'R');
       // The reason keeps clear of the times: smaller (to the 20px floor), then on two lines.
       var why = r[2], whyRoom = 1200 - 260 - tw(g, r[3], 26, F_UI4) - 40, sz = 24;
@@ -3116,7 +3311,7 @@
       if (tw(g, why, sz, F_UI4) <= whyRoom) txt(g, why, 1200, yy + 40, sz, F_UI4, c.mist, 'R');
       else para(g, why, 1200, yy + 6, whyRoom, 20, F_UI4, c.mist);
       txt(g, r[3], 260, yy + 40, 26, F_UI4, r[4] ? c.ink : c.mist, 'L');
-      line(g, 260, yy + 62, 1660, yy + 62, dtAlpha(c.ink, 0.08), 2, false);
+      line(g, 260, yy + 62, 1660, yy + 62, c.night ? c.line : dtAlpha(c.ink, 0.08), 2, false);
       yy += 62;
     });
     g.restore();
@@ -3134,15 +3329,15 @@
     m.pages.forEach(function (pg, i) {
       var l = right - ws[i], sel = i === dt.page, tx = right - 24;
       if (sel) {
-        rect(g, l, 916, right, 968, 26, c.gold);
-        outline(g, l - 7, 909, right + 7, 975, 33, c.ink, 4, false);
+        rect(g, l, 916, right, 968, 26, c.foc);
+        outline(g, l - 7, 909, right + 7, 975, 33, c.ringC, 4, false);
       }
       if (i === m.nowPage) {
-        g.fillStyle = sel ? c.l900 : c.ink;
+        g.fillStyle = sel ? c.focText : c.ink;
         g.beginPath(); g.arc(X(tx - 5), 942, 5, 0, Math.PI * 2); g.fill();
         tx -= 20;
       }
-      txt(g, pg.tab, tx, 950, 24, sel ? F_UI5 : F_UI4, sel ? c.l900 : c.mist, 'R');
+      txt(g, pg.tab, tx, 950, 24, sel ? F_UI5 : F_UI4, sel ? c.focText : c.mist, 'R');
       right = l - 12;
     });
   }
@@ -3191,7 +3386,7 @@
     });
     if (s === PRAYER_S) return [
       { kind: VALUE, label: t.location, help: function () { return t.locationHelp(city.lat, city.lng); },
-        value: function () { return t.ar ? t.place(city.ar, city.countryAr) : t.place(city.en, city.countryEn); },
+        value: function () { return t.place(t.cityOf(city), t.countryOf(city)); },
         open: chooseRegion },
       { kind: VALUE, label: t.method, help: function () { return t.methodAngles(P.angles(method())); },
         value: function () { return t.methodName(method()); },
@@ -3206,7 +3401,7 @@
         low: -2, high: 2, amount: function () { return S.hijri | 0; },
         value: function (n) { return t.days(n == null ? S.hijri | 0 : n); },
         setAmount: function (n) { S.hijri = n; changed(false); } },
-      { kind: VALUE, label: t.roomRow, help: t.roomHelp,
+      { kind: VALUE, label: t.roomRow, help: t.roomHelp, hint: t.hintOpen,
         value: function () { return S.facing < 0 ? t.notSet() : t.bearingLabel(S.facing); },
         open: function () { openDay(true); } }
     ];
@@ -3281,33 +3476,83 @@
         select: function (i) { S.radioDark = DARK[i]; changed(false); } }
     ];
     if (s === UPDATE_S) return [
-      { kind: VALUE, label: t.updateRow, help: function () { return t.updateHelp(Upd.state, VERSION, S.updOffer); },
+      { kind: VALUE, label: t.updateRow,
+        hint: function () { return t.hintOk(Upd.state === 'available' ? t.updateNow() : busy() || Upd.state === 'latest' ? t.updateState('') : t.updateState(Upd.state)); }, help: function () { return t.updateHelp(Upd.state, VERSION, S.updOffer); },
         value: function () { return Upd.state === 'available' ? t.updateNow() : t.updateState(Upd.state); }, open: updatePress },
       { kind: TOGGLE, label: t.updateAutoRow, help: function () { return t.updateAutoHelp(S.updAuto); }, on: function () { return S.updAuto; },
         set: function (b) { S.updAuto = b; saveSettings(); configureService(); styleUpdate(); } },
       { kind: SEG, label: t.channelRow, help: function () { return t.channelHelp(S.updDev); }, segs: t.channels,
         selected: function () { return S.updDev ? 1 : 0; },
-        select: function (i) { S.updDev = i === 1; S.updOffer = ''; Upd.state = ''; S.updChecked = 0; saveSettings(); configureService(); styleUpdate(); } }
+        select: function (i) { S.updDev = i === 1; S.updOffer = ''; Upd.state = ''; Upd.channel++; S.updChecked = 0; saveSettings(); configureService(); styleUpdate(); } }
     ];
     return [
-      { kind: VALUE, label: t.sizeRow, help: t.sizeHelp,
+      { kind: VALUE, label: t.sizeRow, help: t.sizeHelp, hint: t.hintOpen,
         value: function () {
           var n = screenInches();
           return t.inches(n, n === SCREENS[SCREENS.length - 1]) + t.sep() + t.meters(S.distance) + t.sep() + t.textSizes()[idx(TEXT_STEPS, S.textSize, 0)];
         },
         open: openSize },
       { kind: SEG, label: t.language, help: t.languageHelp, segs: t.languages,
-        selected: function () { return idx(['system', 'ar', 'en'], S.locale, 0); },
-        select: function (i) { S.locale = ['system', 'ar', 'en'][i]; relaunch(); } },
+        selected: function () { return idx(LOCALES, S.locale, 0); },
+        select: function (i) { S.locale = LOCALES[i]; relaunch(); } },
       { kind: SEG, label: t.digits, help: function () { return ''; }, segs: function () { return ['0123', '٠١٢٣']; },
         selected: function () { return t.eastern ? 1 : 0; },
         select: function (i) { S.digits = i === 1 ? 'eastern' : 'western'; relaunch(); } },
       { kind: SEG, label: t.clockRow, help: t.clockHelp, segs: function () { return digitsOf(t.clocks()); },
         selected: function () { return idx(['system', '12', '24'], S.clock, 0); },
         select: function (i) { S.clock = ['system', '12', '24'][i]; changed(true); } },
+      { kind: VALUE, label: t.themeRow, help: t.themeHelp, value: function () { return t.themes()[idx(THEMES, S.theme, 0)]; },
+        open: function () {
+          openChooser(t.themeRow(), t.themes(), idx(THEMES, S.theme, 0), function (i) { S.theme = THEMES[i]; saveSettings(); derive(); });
+          chooserSamples(SAMPLES);
+        } },
       { kind: TOGGLE, label: t.nightRow, help: t.nightHelp, on: function () { return S.night; },
-        set: function (b) { setNight(b); } }
-    ];
+        set: function (b) { setNight(b); } },
+      { kind: VALUE, label: t.saverRow,
+        help: function () {
+          if (S.saver === 'prayer') return t.saverPrayerHelp();
+          return S.saver === 'day' ? t.saverDayHelp() : t.saverVerseHelp(refOf(savedVerse()));
+        },
+        value: function () { return t.savers()[idx(SAVERS, S.saver, 0)]; },
+        open: function () {
+          openChooser(t.saverRow(), t.savers(), idx(SAVERS, S.saver, 0), function (i) {
+            S.saver = SAVERS[i];
+            saveSettings();
+            // The row under this one is only there with verses.
+            buildRows(DISPLAY_S);
+            showSection(DISPLAY_S);
+            focusRow(set.rowIndex);
+            if (i === 1 || i === 2) setTimeout(chooseVerse, 0);
+          });
+        } }
+    ].concat(S.saver === 'prayer' ? [] : [
+      { kind: TOGGLE, label: t.saverTimeRow, help: t.saverTimeHelp, on: function () { return S.saverTime; },
+        set: function (b) { S.saverTime = b; saveSettings(); } }
+    ], [
+      { kind: TOGGLE, label: t.favIconsRow, help: t.favIconsHelp, on: function () { return S.favIcons; },
+        set: function (b) { S.favIcons = b; saveSettings(); fillHomeApps(); } }
+    ]);
+  }
+
+  /** The verse the dim screen carries on from in the chosen order: [surah, ayah]. */
+  function savedVerse() {
+    var v = String(S.saver === 'revelation' ? S.saverRevelation : S.saverVerse).split(':');
+    return +v[0] >= 1 && +v[0] <= 114 && +v[1] >= 1 ? [+v[0], +v[1]] : [S.saver === 'revelation' ? 96 : 1, 1];
+  }
+  function saveVerse(surah, ayah) {
+    if (S.saver === 'revelation') S.saverRevelation = surah + ':' + ayah;
+    else if (S.saver === 'mushaf') S.saverVerse = surah + ':' + ayah;
+    else return;
+    saveSettings();
+  }
+  function surahName(surah) { return Mushaf.NAMES[t.lang][surah - 1]; }
+  function refOf(v) { return t.verseRef(surahName(v[0]), v[0], v[1]); }
+  /** The verses' second list: carry on from the last verse shown (Back does too), or start from a surah, in that order. */
+  function chooseVerse() {
+    var order = [], i;
+    for (i = 1; i <= Mushaf.SURAHS; i++) order.push(S.saver === 'revelation' ? Mushaf.REVELATION[i - 1] : i);
+    openChooser(t.saverStart(), [t.saverResume(refOf(savedVerse()))].concat(order.map(function (s) { return t.surahChoice(surahName(s), s); })), 0,
+      function (k) { if (k > 0) saveVerse(order[k - 1], 1); });
   }
 
   function call(fn) { return typeof fn === 'function' ? fn.call(t) : ''; }
@@ -3376,7 +3621,8 @@
     set.nav = [];
     for (var i = 0; i < SECTIONS; i++) set.nav.push(navItem(e, i));
     var pv = place(el('div', 'preview', e), 96, 1080 - 56 - 124);
-    el('div', 'mist', pv, t.preview()).style.fontSize = fs(20);
+    var pvLabel = el('div', 'mist nowrap pvl', pv, t.preview());
+    fit(pvLabel, 20, 18, 424 - 2 * 24, '400 Xpx Alexandria');
     set.previewValue = timeEl(pv, 'disp gold');
     set.previewValue.style.cssText = 'display:block;font-size:' + fs(36) + ';line-height:1.2;margin-top:6px';
     set.label = place(el('div', 'mist caps', e), 640, 56);
@@ -3391,11 +3637,16 @@
       var g = el('div', null, e);
       g.style.display = 'none';
       set.groups.push(g);
-      var rows = rowsFor(s);
-      // Eight rows fit above the hint line 98px apart; Reminders has ten.
-      var pitch = rows.length > 9 ? 86 : rows.length > 8 ? 94 : 98;
-      set.rows.push(rows.map(function (r, k) { return buildRow(g, r, k, pitch); }));
+      buildRows(s);
     }
+  }
+  function buildRows(s) {
+    var g = set.groups[s], rows = rowsFor(s);
+    g.textContent = '';
+    // Eight rows fit above the hint line 98px apart; Reminders has ten, and Display with verses.
+    var pitch = rows.length > 9 ? 86 : rows.length > 8 ? 94 : 98;
+    g.classList.toggle('tight', pitch === 86);
+    set.rows[s] = rows.map(function (r, k) { return buildRow(g, r, k, pitch); });
   }
 
   function navItem(parent, i) {
@@ -3435,7 +3686,7 @@
     }
     r.ctl = c;
     b._focus = function () {
-      setHints(set.hints, [t.hintMove(), r.kind === VALUE ? t.hintChoose() : r.kind === TOGGLE ? t.hintSwitch() : t.hintEdit(),
+      setHints(set.hints, [t.hintMove(), r.hint ? call(r.hint) : r.kind === VALUE ? t.hintChoose() : r.kind === TOGGLE ? t.hintSwitch() : t.hintEdit(),
         t.hintBackMenu()]);
     };
     b._ok = function () { rowAction(r); };
@@ -3456,6 +3707,9 @@
       var sel = edit ? set.draft : r.selected();
       for (var i = 0; i < r.segEls.length; i++) r.segEls[i].classList.toggle('on', i === sel);
     } else r.sw.classList.toggle('on', !!r.on());
+    // The help beside whatever the control takes: its text-size step gives way before it is cut.
+    r.hp.style.fontSize = '';
+    if (S.textSize > 100 && help && r.hp.scrollWidth > r.hp.clientWidth) r.hp.style.fontSize = '20px';
   }
 
   // ---------------------------------------------------------------- editing a row (the TCL build's Settings keys)
@@ -3637,7 +3891,10 @@
   function buildChooser() {
     ch.scrim = el('div', 'scrim', stage);
     var box = ch.box = el('div', 'box chooser', ch.scrim);
-    ch.head = el('div', 'head dispb', box);
+    var top = el('div', 'row', box);
+    ch.head = el('div', 'head dispb', top);
+    // More rows than show: where the focus is among them, or the list looks complete at its eighth row.
+    ch.at = el('div', 'at ltr', top);
     ch.view = el('div', 'view', box);
     ch.list = el('div', 'list', ch.view);
     ch.hints = el('div', 'hints', box);
@@ -3670,11 +3927,13 @@
       var e = ch.items[i];
       if (i < items.length) {
         setText(e._txt, items[i]);
+        if (e._smp) e._smp.style.display = 'none';
         e.style.display = '';
         e.classList.toggle('chosen', switches ? !!switches[i] : i === selected);
       } else e.style.display = 'none';
     }
     ch.count = items.length;
+    ch.at.style.display = items.length > 8 ? '' : 'none';
     var viewH = Math.min(items.length, 8) * 74 - 6;
     ch.viewH = viewH;
     ch.view.style.height = viewH + 'px';
@@ -3684,14 +3943,26 @@
     ch.scroll = 0;
     ch.list.style.transform = '';
     setHints(ch.hints, switches ? [t.hintMove(), t.hintToggle(), t.hintDone()]
-      : [t.hintMove(), t.hintChoose(), t.hintBackMenu().replace(t.ar ? 'القائمة' : 'Menu', t.cancel())]);
+      : [t.hintMove(), t.hintChoose(), t.hintBackCancel()]);
     ch.on = true;
     ch.scrim.classList.add('on');
     focus(ch.items[Math.max(0, selected)]);
   }
 
+  /** A sample before each item: a disc in its first colour, ringed in gold, with its second inside. */
+  function chooserSamples(list) {
+    list.forEach(function (c, i) {
+      var e = ch.items[i];
+      if (!e._smp) { e._smp = el('i', 'smp'); el('i', null, e._smp); e.insertBefore(e._smp, e.firstChild); }
+      e._smp.style.display = '';
+      e._smp.style.background = c[0];
+      e._smp.firstChild.style.background = c[1];
+    });
+  }
+
   function chooserFocused(i) {
     ch.index = i;
+    if (ch.count > 8) setText(ch.at, t.d((i + 1) + ' / ' + ch.count));
     var top = i * 74, s = ch.scroll;
     if (top < s) s = top;
     if (top + 68 > s + ch.viewH) s = top + 68 - ch.viewH;
@@ -3759,29 +4030,36 @@
     var countries = [];
     P.REGIONS[r].forEach(function (en) {
       for (var i = 0; i < P.CITIES.length; i++) {
-        if (P.CITIES[i].countryEn === en) { countries.push(t.ar ? P.CITIES[i].countryAr : en); break; }
+        if (P.CITIES[i].countryEn === en) { countries.push(t.countryOf(P.CITIES[i])); break; }
       }
     });
     var order = null;
-    try { order = new Intl.Collator(t.ar ? 'ar' : 'en'); } catch (e) { /* code-point order below */ }
+    try { order = new Intl.Collator(t.lang); } catch (e) { /* code-point order below */ }
     function bare(n) { return n.replace(/^ال/, ''); }
     countries.sort(function (a, b) {
       a = bare(a); b = bare(b);
       return order ? order.compare(a, b) : a < b ? -1 : a > b ? 1 : 0;
     });
-    var sel = countries.indexOf(t.ar ? city.countryAr : city.countryEn);
+    var sel = countries.indexOf(t.countryOf(city));
     openChooser(t.regions()[r], countries, sel, function (i) { setTimeout(function () { chooseCity(countries[i], r); }, 0); });
     ch.back = chooseRegion;
   }
   /** A city also takes its usual method and Asr school (Prefs.setCity); their rows can still change them. */
   function chooseCity(country, r) {
     var found = [];
-    P.CITIES.forEach(function (c) { if ((t.ar ? c.countryAr : c.countryEn) === country) found.push(c); });
-    function take(c) { S.city = c.id; S.method = c.method; S.madhab = c.madhab; changed(true); refreshSettings(); }
+    P.CITIES.forEach(function (c) { if (t.countryOf(c) === country) found.push(c); });
+    function take(c) {
+      var us = t.us;
+      S.city = c.id; S.method = c.method; S.madhab = c.madhab;
+      changed(true);
+      // In or out of the United States English is spelled differently: every string again.
+      if (t.us !== us) return relaunch();
+      refreshSettings();
+    }
     if (found.length === 1) return take(found[0]);
     var sel = 0;
     found.forEach(function (c, i) { if (c.id === city.id) sel = i; });
-    openChooser(country, found.map(function (c) { return t.ar ? c.ar : c.en; }), sel, function (i) { take(found[i]); });
+    openChooser(country, found.map(function (c) { return t.cityOf(c); }), sel, function (i) { take(found[i]); });
     ch.back = function () { chooseCountry(r); };
   }
 
@@ -3928,7 +4206,7 @@
   })();
   var RELEASES = 'https://api.github.com/repos/alequab/afnon-lg/releases', DAY_MS = 86400000;
   /** state: '' | checking | latest | available | downloading | installing | offline | failed | deaf (no boot script). */
-  var Upd = { state: '', timer: 0 };
+  var Upd = { state: '', timer: 0, channel: 0 };
   /** What the boot script last said (the service's `root`). */
   var Root = { listening: null, wake: '', update: '' };
   function askRoot(cb) {
@@ -3966,7 +4244,10 @@
   function checkUpdate(byHand) {
     if (byHand) { Upd.state = 'checking'; styleUpdate(); }
     S.updChecked = Date.now();
+    var asked = Upd.channel;
     latestRelease(function (r) {
+      // The channel changed meanwhile: its row was cleared, and this answer is from the other list.
+      if (asked !== Upd.channel) return;
       var found = r && newer(r.version, VERSION);
       if (found) { S.updOffer = r.version; S.updNotes = r.notes.slice(0, 6000); if (byHand) S.updLater = ''; }
       if (byHand || found) Upd.state = !r ? 'offline' : found ? 'available' : 'latest';
@@ -4027,7 +4308,10 @@
 
   /** Home's chip, the open card and Settings' rows in step with the update. */
   function styleUpdate() {
-    if (screen === set) refreshSettings();
+    if (screen === set) {
+      refreshSettings();
+      if (!set.onNav && !set.editing && !set.size && !ch.on && cur && cur._focus) cur._focus();   // its hint says the state
+    }
     if (!home.updChip) return;
     var v = offered();
     if (v) setText(home.updChipText, t.updateChip(v));
@@ -4062,7 +4346,7 @@
     home.cardDay = later;
     home.cardReturn = cur;
     focus(go);
-    setHints(home.hints, [t.hintOk(t.updateNow()), t.hintBackHome().replace(t.home(), t.dismiss())]);
+    setHints(home.hints, [t.hintOk(t.updateNow()), t.hintClose()]);
     styleUpdate();
   }
 
@@ -4474,6 +4758,129 @@
     dream.fsuhoor = el('div', 'dsuhoor', dream.fast);
     dream.ask = el('div', 'dleft', c, t.allowPanel());
     dream.ask.style.display = 'none';
+    // The verses' group: the basmala, the verse, its translation in English, its reference, then the line with the
+    // time and the coming fast.
+    var q = dream.vgroup = el('div', 'vgroup', v);
+    dream.basmala = el('div', 'vquran vbas', q);
+    dream.arabic = el('div', 'vquran', q);
+    dream.trans = el('div', 'vtrans', q);
+    dream.ref = el('div', 'vref', q);
+    dream.foot = el('div', 'vfoot', q);
+    el('div', 'drule', dream.foot);
+    dream.line = el('div', 'vline', dream.foot);
+    dream.vfast = el('div', 'vfast', dream.foot);
+  }
+
+  // ---- the Quran's verses on the dim screen (Afnon's AfnonDream and Mushaf; js/mushaf.js)
+
+  /** The widest a verse gets, and the tallest: the safe area's height. Longer verses take smaller steps to fit. */
+  var VERSE_W = 1480, VERSE_H = 1080 - 2 * 56;
+  /** The verse of the day moves about, so it leaves at least this much of the height free, if its text can. */
+  var DAILY_ROOM = 160;
+  /** Arabic and translation sizes, largest first; the longest ayah (2:282) needs the last. */
+  var V_ARABIC = [76, 68, 60, 54, 48, 43, 39, 35, 31], V_ENGLISH = [34, 32, 30, 28, 26, 25, 24, 22, 20];
+
+  /** Reads the text, then shows the first verse; without it (missing or not whole) the next prayer, as before. */
+  function versesUp() {
+    var mine = dream.session, texts = [null, null], left = 2;
+    function got(i, s) {
+      texts[i] = s;
+      if (--left || mine !== dream.session) return;
+      dream.mushaf = Mushaf.make(texts[0], texts[1]);
+      if (!dream.mushaf) {
+        note('the Quran text could not be read: the next prayer instead');
+        dream.verses = false;
+        dreamParts();
+        dream.minute = -1;
+        return renderDream(Date.now());
+      }
+      showVerse();
+    }
+    liveGet('quran/quran-simple.txt', function (s) { got(0, s); }, true);
+    if (t.ar) got(1, null);
+    else liveGet('quran/en.sahih.txt', function (s) { got(1, s); }, true);
+  }
+  /** Which of the two groups shows; the radio's line and the TV's question go with it. */
+  function dreamParts() {
+    dream.group.style.display = dream.verses ? 'none' : '';
+    dream.vgroup.style.display = dream.verses ? '' : 'none';
+    if (dream.verses) { dream.vgroup.appendChild(dream.radio); dream.vgroup.appendChild(dream.ask); }
+    else { dream.fast.parentNode.insertBefore(dream.radio, dream.fast); dream.fast.parentNode.appendChild(dream.ask); }
+    dream.foot.style.display = S.saverTime ? '' : 'none';
+  }
+  /**
+   * Quranic text as it is set, never changed: Tanzil writes each pause mark after a space, where Amiri hangs it far
+   * above the line, into the words over it. Lowered to the letters' height, a little smaller, and never at the start
+   * of a line (nor the sajdah sign).
+   */
+  function setQuran(e, s) {
+    e.textContent = '';
+    s.split(/( [\u06D6-\u06DC\u06E9])/).forEach(function (part) {
+      if (!/^ [\u06D6-\u06DC\u06E9]$/.test(part)) return part && e.appendChild(document.createTextNode(part));
+      part = '\u00A0' + part.charAt(1);
+      if (part.charAt(1) === '\u06E9') e.appendChild(document.createTextNode(part));
+      else el('span', 'pm', e, part);
+    });
+  }
+  /** Lines of even length, so no word is left alone on the last: the narrowest width that keeps the height. */
+  function balance(e) {
+    e.style.width = '';
+    var h = e.offsetHeight, hi = e.offsetWidth, lo = Math.floor(hi / 2);
+    if (!h) return;
+    while (hi - lo > 8) {
+      var mid = (hi + lo) >> 1;
+      e.style.width = mid + 'px';
+      if (e.offsetHeight > h || e.scrollWidth > mid + 1) lo = mid; else hi = mid;
+    }
+    e.style.width = hi + 'px';
+  }
+  function words(s) { return s ? s.trim().split(/\s+/).length : 0; }
+  /** The verse now, as large as fits, in a spot of its own, for as long as it takes to read (20 s to 2 min). */
+  function showVerse() {
+    var daily = S.saver === 'day', w = clock.wall(Date.now() + home.shift);
+    if (!dream.at) dream.at = savedVerse();
+    if (daily) dream.at = dream.mushaf.ofDay(Math.floor(Date.UTC(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate()) / DAY_MS));
+    var v = dream.mushaf.get(dream.at[0], dream.at[1]), g = dream.vgroup;
+    dream.at = [v.surah, v.ayah];
+    setQuran(dream.basmala, v.basmala);
+    dream.basmala.style.display = v.basmala ? '' : 'none';
+    setQuran(dream.arabic, v.arabic);
+    setText(dream.trans, v.translation);
+    dream.trans.style.display = v.translation ? '' : 'none';
+    setText(dream.ref, refOf(dream.at));
+    dream.basmala.style.width = dream.arabic.style.width = dream.trans.style.width = '';
+    for (var i = 0; i < V_ARABIC.length; i++) {
+      dream.arabic.style.fontSize = V_ARABIC[i] + 'px';
+      dream.basmala.style.fontSize = Math.round(V_ARABIC[i] * 0.55) + 'px';
+      dream.trans.style.fontSize = V_ENGLISH[i] + 'px';
+      if (g.offsetHeight <= VERSE_H - (daily ? DAILY_ROOM : 0)) break;
+    }
+    balance(dream.arabic);
+    balance(dream.trans);
+    placeVerse();
+    var read = 6000 + 500 * words(v.arabic) + 350 * words(v.translation);
+    dream.verseFor = daily ? DRIFT_MS : Math.max(20000, Math.min(120000, read));
+    dream.verseAt = Date.now();
+    g.style.opacity = '1';
+  }
+  /** Anywhere inside the safe area (96 inline, 56 block), as far as the verse's size leaves room. */
+  function placeVerse() {
+    var g = dream.vgroup, x = 96 + Math.random() * Math.max(0, 1920 - 2 * 96 - g.offsetWidth);
+    g.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(56 + Math.random() * Math.max(0, VERSE_H - g.offsetHeight)) + 'px)';
+  }
+  /** Fades the verse out, and the next one in at another spot (the verse of the day: the same one, until tomorrow). */
+  function nextVerse() {
+    var mine = dream.session;
+    dream.verseAt = 0;
+    dream.vgroup.style.opacity = '0';
+    clearTimeout(dream.fade);
+    dream.fade = setTimeout(function () {
+      if (mine !== dream.session) return;
+      if (S.saver !== 'day') dream.at = dream.mushaf.next(dream.at[0], dream.at[1], S.saver === 'revelation');
+      showVerse();
+      // Kept for the next time every few verses, not at each: the TV's flash is written for it.
+      if (++dream.turned % 10 === 0) saveVerse(dream.at[0], dream.at[1]);
+    }, FADE_MS);
   }
   function placeDream(x, y) {
     dream.group.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) scale(' + DREAM_SCALE + ')';
@@ -4486,11 +4893,18 @@
     dream.minute = -1;
     dream.dark = false;
     dream.lg = false;
-    dream.group.style.visibility = '';
+    dream.group.style.visibility = dream.vgroup.style.visibility = '';
     dream.group.style.opacity = '';
+    dream.session = (dream.session || 0) + 1;
+    dream.verses = S.saver !== 'prayer';
+    dream.at = null;
+    dream.verseAt = dream.turned = 0;
+    dream.vgroup.style.opacity = '0';
+    dreamParts();
     // The design's own spot first; drifting starts a minute later.
     placeDream(1140, 200);
     dream.el.classList.add('on');
+    if (dream.verses) versesUp();
     stage.classList.add('veiled');
     tellService();
     note('dim screen on');
@@ -4499,6 +4913,10 @@
   function hideDream() {
     dream.on = false;
     clearTimeout(dream.fade);
+    // The verses carry on from here next time; their text is dropped (1.4 MB).
+    if (dream.verses && dream.mushaf && dream.at) saveVerse(dream.at[0], dream.at[1]);
+    dream.session++;
+    dream.mushaf = null;
     dream.el.classList.remove('on');
     stage.classList.remove('veiled');
     setBarsLive(dream.bars, false);
@@ -4516,7 +4934,22 @@
     // real time (with the moved clock it drifted every second).
     var realMs = nowMs;
     nowMs += home.shift;
-    var minute = Math.floor(nowMs / 60000), d = dream.day;
+    var minute = Math.floor(nowMs / 60000), d = dream.day, wrong = !Time.valid;
+    // No prayer times from a clock that isn't set: what is wrong instead (AfnonDream.showWrongClock).
+    if (wrong !== !!dream.wrong) {
+      dream.wrong = wrong;
+      dream.minute = -1;
+      dream.clock.style.display = dream.date.style.display = wrong ? 'none' : '';
+      dream.group.classList.toggle('wrong', wrong);
+    }
+    if (wrong) {
+      dream.fast.style.display = 'none';
+      setText(dream.next, t.clockWrongTitle());
+      setText(dream.left, t.clockWrongBody());
+      setText(dream.line, t.clockWrongTitle());
+      setText(dream.vfast, '');
+      return renderDreamRadio(realMs);
+    }
     var arrived = d && Text.secondsUntil(d.nextTime, nowMs) === 0;
     if (!d || arrived || minute !== dream.minute) {
       dream.minute = minute;
@@ -4526,14 +4959,27 @@
       setText(dream.next, names(d)[d.nextIndex] + ' ' + clockText(d.nextTime));
       // The evening before a fast until its Fajr: its name and suhoor's end.
       var fast = fastUpcoming(d, nowMs);
-      setText(dream.fname, fast ? t.fastHome(fast.kind, fast.day, fast.weekday, fast.tomorrow) : '');
-      if (fast) setIcon(dream.ficon, FAST_ICONS[fast.kind]);
+      setText(dream.fname, fast ? t.fastHome(fast.kind, fast.day, fastDay(d, fast), fast.tomorrow) : '');
+      if (fast) {
+        setIcon(dream.ficon, FAST_ICONS[fast.kind]);
+        // Inside the arch's sides, beside its icon, on one line.
+        fit(dream.fname, 22, 17, 440 - 2 * 20 - 34, '400 Xpx Alexandria');
+      }
       setText(dream.fsuhoor, fast ? t.suhoorEnds(clockText(d.suhoorEnd)) : '');
       dream.fast.style.display = fast ? '' : 'none';
       dream.fast.parentNode.classList.toggle('fast', !!fast);
+      setText(dream.vfast, fast ? dream.fname._t + t.sep() + dream.fsuhoor._t : '');
+      dream.vfast.style.display = fast ? '' : 'none';
+      var toNext = Text.secondsUntil(d.nextTime, nowMs);
+      setText(dream.line, clockText(nowMs) + t.sep() + dream.next._t + (t.ar ? ' ' : ', ') +
+        t.inMinutes(Math.ceil(toNext / 60), Text.duration(Math.ceil(toNext / 60) * 60, false)));
     }
     var secs = Text.secondsUntil(d.nextTime, nowMs);
-    setText(dream.left, t.inMinutes(Math.floor((secs + 59) / 60), Text.duration(secs, false)));
+    setText(dream.left, t.inMinutes(Math.floor((secs + 59) / 60), Text.durationUp(secs)));
+    renderDreamRadio(realMs);
+  }
+  /** The radio's line, the panel off with it, and the move to another spot or verse. */
+  function renderDreamRadio(realMs) {
     var on = Radio.wanted;
     dream.radio.style.display = on ? '' : 'none';
     if (on) setText(dream.rtext, t.station(station()) + t.sep() + t.radioStatus(Radio.state));
@@ -4541,11 +4987,16 @@
     var due = on && minutes >= 0 && realMs - dream.start >= minutes * 60000;
     if (due !== dream.dark) {
       dream.dark = due;
-      dream.group.style.visibility = due ? 'hidden' : '';
+      dream.group.style.visibility = dream.vgroup.style.visibility = due ? 'hidden' : '';
+      // The verse keeps the reading time it had left: the dark doesn't count, so no verse goes by unseen.
+      if (due) dream.darkAt = realMs;
+      else if (dream.verseAt) dream.verseAt += realMs - Math.max(dream.darkAt, dream.verseAt);
       panel(due, false);
     }
     setBarsLive(dream.bars, on && !due && Radio.state === Radio.PLAYING);
-    if (!due && realMs - dream.lastDrift >= DRIFT_MS) drift();
+    if (dream.verses) {
+      if (!due && dream.verseAt && realMs - dream.verseAt >= dream.verseFor) nextVerse();
+    } else if (!due && realMs - dream.lastDrift >= DRIFT_MS) drift();
   }
 
   // Radio off ends the black screen (ScreenOffActivity finishes), and the dim screen it brought.
@@ -4653,6 +5104,7 @@
         home.arch.sub2.style.display = 'none';
         home.lastMinute = -1;
       }
+      if (dream.on) renderDream(nowMs);
       return;
     }
     if (Time.badSince) {
@@ -4861,7 +5313,7 @@
         settings: {
           city: S.city, method: method(), madhab: S.madhab, adjust: S.adjust, bells: S.bells, adhan: S.adhan, remind: S.remind,
           endRemind: S.endRemind, fasts: S.fasts, hijri: S.hijri | 0,
-          remindVoice: S.remindVoice, announce: S.announce, ar: t.ar, eastern: t.eastern, h24: h24, wake: S.wake
+          remindVoice: S.remindVoice, announce: S.announce, ar: t.ar, lang: t.lang, eastern: t.eastern, h24: h24, wake: S.wake
         },
         updates: { auto: S.updAuto, dev: S.updDev }
       }, function (r) {
@@ -4887,6 +5339,7 @@
    *                                   connection, or the black screen); any key comes back
    *   test=dream                      the dim screen now (radio on);  idle=<seconds> its idle time, this session
    *   test=lunaoff                    the service's luna turnOffScreen for 4 s (denied on this firmware)
+   *   verse=<surah>:<ayah>            that verse on the dim screen (with test=dim and set=saver:mushaf)
    *   test=mem                        logs the page's memory
    *   test=clock                      the TV's clock not set, or set again
    *   test=update version=<x.y.z>     a newer version on offer, with the latest release's notes
@@ -4962,6 +5415,7 @@
       latestRelease(function (r) { S.updOffer = String(p.version || (r && r.version) || ''); S.updNotes = r ? r.notes : ''; S.updLater = S.updSeen = ''; styleUpdate(); });
     }
     // test=dim: the dim screen now, without starting the radio (test=dream starts it); with at=, at that moment.
+    if (kind === 'dim' && /^\d+:\d+$/.test(p.verse || '')) saveVerse(+p.verse.split(':')[0], +p.verse.split(':')[1]);
     if (kind === 'dim') showDream();
     else if (kind === 'radio') radioToggle();
     else if (kind === 'lunaoff') {
@@ -4997,6 +5451,7 @@
     if (!done.length) return;
     if ('night' in S) setNight(S.night);
     changed(true);
+    fillHomeApps();
     note('set ' + done.join(' '));
   }
 

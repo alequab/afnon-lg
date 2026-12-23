@@ -1,5 +1,41 @@
 # Changelog
 
+## [Unreleased]
+
+From Afnon's `tcl-live` branch (alequab's fork, faf8336), which now has egyjs's 0.10 and after.
+
+### Added
+- Settings → Display → Colours: seven schemes (lapis stays the default). Only the ground, surfaces and grey-blue text
+  change; every pair of text and ground keeps 4.5:1 or more. Night mode keeps its own colours.
+- Settings → Display → Dim screen: the Quran's verses instead of the next prayer, first surah to last or in the order of
+  revelation, from where they stopped or from a surah picked from a list; or one verse a day. The text is Tanzil's
+  (`app/quran/quran-simple.txt`, never edited). `tools/fetch-translation.ps1` downloads the English translation, which
+  isn't in the source; without it the verses show in Arabic only.
+- Up to six favourites, all on Home at once, and Settings → Display → Favourites as icons only. All apps' hold-OK list
+  adds and removes them.
+- All apps: hold OK on an app you installed to uninstall it, after a question. Never the launcher or the Homebrew Channel.
+  The boot script does it, so a TV on an older one needs one restart first.
+- Bahasa Indonesia, and American English for a city in the United States.
+
+### Fixed
+- Settings → Calculation method named Dhuhr, Asr and Maghrib for methods that add a minute to Dhuhr alone. The times were
+  right.
+- Ramadan: by day the arch says tomorrow's suhoor (none on the last day), Friday keeps Al-Kahf until Maghrib, and the
+  evening before Ramadan no longer calls that Maghrib an iftar.
+- With the room direction set, the Qibla's number is how far to turn from the TV, as its needle and words.
+- Day in detail: on short summer nights, when Isha comes after the middle of the night, it shows only its necessity time.
+- The dim screen says that the TV's clock isn't set instead of showing prayer times.
+- Time left without seconds rounds up everywhere, as on Home. After Maghrib a fast's line leaves out the weekday that the
+  date beside it already shows.
+- Changing the update channel during a check drops that check's answer.
+
+### Changed
+- Today's prayers keeps the arch's words and the hint line where Home has them.
+- The radio card dims Home behind it; the focus ring shows on plaster cards; buttons' rings no longer touch.
+- Night mode: brighter gold and small text, an edge round the current window in the day in detail, and an outline on
+  switches. An "off" switch has an outline by day too.
+- Long names shrink before they are cut, and a list longer than eight rows says where the focus is.
+
 ## [1.5.0] - 2026-12-23
 
 From Afnon's `day-times` branch (alequab's fork: 22c5bb4, 19d7fae, 6d5fecd, ca2e5ae, 7eb186a, 2f76799, 4c7e095, 54302de,

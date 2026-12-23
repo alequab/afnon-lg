@@ -188,7 +188,11 @@ A narrow night palette: four lapis steps, two golds, plaster and mist; the gold 
 
 Night mode (Settings → Display, or the moon button) swaps the lapis for near-black and halves the gold and text
 (tokens.night.json); colours are read when a view is built, so they are never copied into constants. Night Mist
-(#847E73) still keeps 4.5:1 on the night ground and cells: dim, never unreadable.
+(#8C8679 on LG) and night gold (#927C46) keep 4.5:1 on the night ground and cells: dim, never unreadable.
+
+Colour schemes (Settings → Display → Colours, html.th-… in afnon.css) swap only the four lapis steps, mist and the inks
+on plaster, by day: lapis, emerald, deep emerald, turquoise, burgundy, plum, Kiswa black. Gold and plaster stay, so every
+rule below holds in each. Night mode replaces them all. Mist must keep 4.5:1 on Lapis Raised in every scheme.
 
 ### Named Rules
 **The Still Room Rule.** Home is always on in a living room: nothing on it changes every second until the last 15
@@ -234,7 +238,7 @@ source; a paraphrase is never set in the sacred style.
 A fixed 1920×1080 canvas in two parts: the arch (600×900) at the inline start, 96px in, and the courtyard (1064px
 wide, from 760px) beside it. The courtyard reads top to bottom: clock and the two dates; the header pills (Radio,
 Wi-Fi, Inputs, Night, Settings, and Live on the `tcl-live` build) at its end; the six prayer cells (146px high, 12px
-apart); Favourites (up to four 248×150 tiles, 24px apart); More (up to five apps, then All apps right after the last,
+apart); Favourites (four to six 150px-high tiles sharing the width, 24px apart; four are 248px wide); More (up to five apps, then All apps right after the last,
 20px apart); the hint line at the bottom. Tiles exist only for real apps: on a TV with few apps the rows are shorter,
 never padded with empty boxes that take focus. In Arabic the whole layout mirrors, and every Left and Right on the
 remote swaps with it.
