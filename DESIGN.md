@@ -334,6 +334,10 @@ Mistakes made once on this launcher, each now a check before any UI change ships
 - **Reserve for the widest content, not today's.** The header was checked against 11:05 but collides at 12:58 م; a
   long Wi-Fi name or a playing station widens a pill. Guard with the worst case (MainActivity.fitHeader) and give up
   words in a fixed order, never overlap.
+- **A longer list says so.** More than eight rows show where the focus is («3 / 12»).
+- **Signs beside Arabic.** A °, + or − in an Arabic line changes sides unless `T.signs` holds it.
+- **A long name, in this order:** smaller down to 20px, then a second line on a favourite, then cut.
+- **Two answers never start with the same word.** «إلغاء» beside «إلغاء التثبيت» reads alike: name what each one does.
 - **Look on the TV, not only the PC.** On Afnon the tag pressing on the prayer name showed only on the 720p panel; on
   LG, check on the 65UN7240 (1080p, Chromium 68) after the preview, with `tools\install-tv.ps1`.
 - **Sweep, don't spot-check.** Arabic, English and Eastern digits; winter and summer; morning, inside each forbidden

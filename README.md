@@ -47,8 +47,8 @@
   التلفاز ومدخلَي HDMI والإعدادات. اضغط مطولًا على OK لترتيب المفضلة، أو لإلغاء تثبيت تطبيق ثبّته أنت.
 - **الأذان في وقته:** يفتح فوق أي تطبيق أو مدخل HDMI بالصوت الذي تختاره (١٦ صوتًا منها أذان المسجد النبوي)، ثم يعود
   إلى ما كنت تشاهده. ويمكن أن يعمل التلفاز وحده من وضع الاستعداد للصلوات التي تختارها، ثم يعود إليه.
-- **التنبيهات بالصوت:** «اقترب موعد صلاة …» قبل الصلاة، و«حان الآن موعد صلاة …» للصلاة التي أذانها متوقف، و«أوشك وقت
-  صلاة … على الانتهاء» قبل خروج الوقت بالمدة التي تختارها.
+- **التنبيهات بالصوت:** «حان الآن موعد صلاة …» قبل الصلاة بالمدة التي تختارها، وعند دخول وقت الصلاة التي أذانها متوقف،
+  و«أوشك وقت صلاة … على الانتهاء» قبل خروج الوقت.
 - **مواقيت دقيقة بلا إنترنت:** ٢٤٥ مدينة في ٤٥ دولة، ولكل مدينة طريقة الحساب المعتادة فيها، ومنها طريقتا وزارتي الأوقاف
   في عُمان والمغرب، والعشاء في رمضان بعد المغرب بساعتين في مدن السعودية، وقاعدة المدن الشمالية في الصيف. ويُعدَّل كل وقت
   بالدقائق (+ ٢ −) ليطابق مسجدك.
@@ -111,8 +111,8 @@ powershell -ExecutionPolicy Bypass -File tools\install-tv.ps1 -Tv <TV IP>
 
 5. أطفئ التلفاز وشغّله: يفتح المشغّل أولًا.
 
-**بعد ذلك** يتحدّث التلفاز وحده من [إصدارات هذا المستودع](https://github.com/alequab/afnon-lg/releases)
-مرة في اليوم، ولا حاجة إلى الحاسوب.
+**بعد ذلك** يظهر كل إصدار جديد من [إصدارات هذا المستودع](https://github.com/alequab/afnon-lg/releases) في الرئيسية،
+ويُثبَّت باختيارك، أو تلقائيًا من الإعدادات ثم التحديثات. ولا حاجة إلى الحاسوب.
 
 **إن كان عندك نسخة المتجر من أفنون LG**&rlm; (`tv.afnon.lg`) فاحذفها بعد التثبيت، وإلا رُفع الأذان مرتين.
 
@@ -152,13 +152,15 @@ Works on LG TVs with webOS 5 or newer, **rooted** with [Homebrew Channel](https:
 | | |
 |---|---|
 | ![Home in English](docs/screenshots/home-en.png) | ![All apps](docs/screenshots/apps-ar.png) |
-| **Home.** The next prayer in the arch, today's six times, favourites and more apps; Live, Radio and Wi-Fi at the top. | **All apps.** Every app with its icon. Hold OK to arrange favourites. |
+| **Home.** The next prayer in the arch, today's six times, favourites and more apps; Live, Radio and Wi-Fi at the top. | **All apps.** Every app with its icon. Hold OK to arrange favourites or uninstall. |
 | ![Today's prayers and the Qibla](docs/screenshots/day-ar.png) | ![The call to prayer](docs/screenshots/call-ar.png) |
 | **Today's prayers and the Qibla**, with an adhan bell for each prayer. | **The call to prayer**, over whatever is on; then back to it. |
 | ![Radio card](docs/screenshots/radio-ar.png) | ![Adjust the times](docs/screenshots/settings-ar.png) |
 | **Quran radio,** from its pill: Play, Station, Screen off. | **Adjust the times:** each time minutes earlier or later, to match your mosque. |
 | ![Night mode](docs/screenshots/night-ar.png) | ![The day in detail](docs/screenshots/daytimes-ar.png) |
 | **Night mode,** here on Friday evening: the Hijri date is already Saturday's, and the strip says Dhuhr again. | **The day in detail:** the window now and its time left, the forbidden times and the night's marks on a half circle. |
+| ![A verse on the dim screen](docs/screenshots/verse-ar.png) | |
+| **The dim screen** with the Quran's verses: each stays as long as it takes to read, then the next comes in another place. | |
 
 ## Features
 
@@ -169,8 +171,7 @@ Works on LG TVs with webOS 5 or newer, **rooted** with [Homebrew Channel](https:
 - **The adhan at prayer time** opens over any app or HDMI input with the voice you pick (16 voices, Masjid
   an-Nabawi's among them, and a separate Fajr voice), then goes back to what was on. For the
   prayers you pick, the TV turns on by itself from standby, then goes back to it.
-- **Spoken lines:** «اقترب موعد صلاة …» before a prayer, «حان الآن موعد صلاة …» when a prayer whose adhan is off
-  begins, and «أوشك وقت صلاة … على الانتهاء» before the current prayer's time ends (Fajr at sunrise, Isha at
+- **Spoken lines:** «حان الآن موعد صلاة …» before a prayer and when a prayer whose adhan is off begins, and «أوشك وقت صلاة … على الانتهاء» before the current prayer's time ends (Fajr at sunrise, Isha at
   Fajr), each with its own setting.
 - **Prayer times offline** for 245 cities in 45 countries, each on the method its mosques use: Umm al-Qura (with
   Isha two hours after Maghrib in Ramadan), Egypt, MWL, Karachi, ISNA, Dubai, Kuwait, Qatar, Singapore, the
@@ -219,8 +220,9 @@ webOS doesn't let an app become the Home screen or list other apps, so a small b
    again whenever an app is installed or removed.
 3. Opens the launcher when the TV turns on, and makes it the TV's "last input" as it turns off, so the TV starts
    on it.
-4. Checks this repository's latest release once a day and installs it when it's newer, keeping the TV's adhan
-   recordings, which releases don't carry.
+4. Installs a new release of this repository when you choose it on the TV, or once a day by itself if Settings → Updates
+   says so. It keeps the TV's adhan recordings, which releases don't carry.
+   It also sets LG's On Timer for the prayers that turn the TV on, and uninstalls an app when you ask for it in All apps.
 5. Makes the launcher the TV's Home. LG's Home on webOS 5 is a native program (`/usr/bin/com.webos.app.home`); a
    small stand-in script is bind-mounted over it, so whenever the TV opens Home (the Home key, the end of an app)
    the stand-in opens the launcher. If the stand-in isn't running within 30 s, LG's Home comes back by itself.
@@ -288,19 +290,23 @@ its service): uninstall it (Homebrew Channel or `appInstallService/dev/remove`),
 
 ## Releasing
 
-1. Set `version` in `app/appinfo.json` and move the changelog's Unreleased section under it.
+1. Set `version` in `app/appinfo.json`, move the changelog's Unreleased section under it, and add the version's short lines
+   on top of `Text.news` in `app/js/text.js`, in Arabic and English.
 2. `powershell -ExecutionPolicy Bypass -File tools\release.ps1` builds `output\release\tv.afnon.launcher_<version>_all.ipk`
    without the recordings.
 3. `gh release create v<version> output\release\tv.afnon.launcher_<version>_all.ipk --title "الإصدار <version> · Version <version>" --notes-file <notes>`,
-   with the notes in Arabic first (What's new's lines for that version), then English (the changelog's section).
-   TVs pick it up within a day.
+   with the notes in Arabic first (What's new's lines for that version), then English (the same lines, then the changelog's
+   section). The TV's update card shows the first four lines of each language.
+   TVs offer it within a day.
+4. `tools\site.ps1` publishes the website with the new version as its demo.
 
 ## Trying things in a browser
 
 `node tools/serve.js` serves the launcher at http://localhost:8720 with the TV stubbed (arrows, Enter, Esc).
-Test hooks in the address: `locale=ar|en`, `digits=western|eastern`, `set=city:makkah,night:1`,
-`open=day|settings|apps|radio`, `at=<ISO time>` (the clock jumps there), `test=fast&fast=0..7` (a fasting card;
-`&both`, `&short`, `&pinned`), `test=dim` (the dim screen), `call=<prayer>&time=<ms>` (the call screen),
+Test hooks in the address: `locale=ar|en|id`, `digits=western|eastern`, `set=city:makkah,night:1,theme:emerald`,
+`open=day|daytimes|settings|apps|radio|size`, `at=<ISO time>` (the clock jumps there), `test=fast&fast=0..7` (a fasting card;
+`&both`, `&short`, `&pinned`), `test=dim` (the dim screen; with `set=saver:mushaf`, `verse=2:255`), `test=clock` (the TV's clock not set),
+`test=update&version=9.9.9` (a new version on offer), `call=<prayer>&time=<ms>` (the call screen),
 `live=makkah`, `keys=down,ok,back`, `cityclock=1` (the city's clock, not the browser's) and `shot=1` (unscaled).
 The website is `site/` with the screenshots and the app itself as its demo; `tools\site.ps1` builds it and
 publishes it to the `gh-pages` branch, which GitHub Pages serves.
@@ -309,12 +315,16 @@ publishes it to the `gh-pages` branch, which GitHub Pages serves.
 
 ```
 app/                  the launcher (a webOS web app: index.html, js/, css/, fonts/)
+  js/app.js           every screen: Home, All apps, Prayer day, Settings, the call, radio, live, the dim screen
+  js/prayer.js        prayer times (adhan-js), the 245 cities, time zones, the fasts
+  js/text.js          every string in Arabic, English and Indonesian
+  js/mushaf.js        the Quran's verses for the dim screen: names, orders, reading the text
+  quran/              Tanzil's Quran text, unchanged
 service/              its background service (Node): the adhan, reminders and spoken lines on time
-  js/app.js           every screen: Home, All apps, Prayer day, Settings, the call, radio, live
-  js/prayer.js        prayer times (adhan-js), the 245 cities, time zones
-  js/text.js          every string in Arabic and English
-boot/90-afnon-launcher the boot script: permissions, icons, first on screen, updates, sounds
-tools/                install-tv.ps1, release.ps1, site.ps1, tv-shell.js (root shell over telnet), serve.js
+boot/90-afnon-launcher the boot script: permissions, icons, first on screen, updates, sounds, uninstalling
+tools/                install-tv.ps1, release.ps1, site.ps1, sweep.ps1 (many screens at once), serve.js (the preview),
+                      tv-shell.js (root shell over telnet), fetch-translation.ps1 (the verses in English)
+DESIGN.md             the design system and the checks before a UI change
 site/                 the website; docs/screenshots/ its images
 ```
 
