@@ -372,6 +372,12 @@
    */
   T.news = function () {
     if (this.ar) return [
+      ['1.4.4',
+        'التنبيهات أثبت: لا يفوت تنبيه جاء بعد آخر بثوانٍ، ولا تتداخل الأصوات',
+        'الإذاعة تعود وحدها إذا انقطع البث، والتنقل السريع بين المحطات لا يوقفها',
+        'زر Home يعود إلى الرئيسية من أي شاشة، و«رجوع» يعيدك إلى حيث كنت',
+        'أعلى الرئيسية لا يتداخل مع اسم شبكة طويل، والوضع الليلي أوضح للقراءة',
+        'عجلة الريموت تحرّك القوائم، والنقر على مكان فارغ لا يفتح شيئًا'],
       ['1.4.3',
         'تذكير صيام الاثنين والخميس بحديثه، كسائر الصيام',
         'الانتقال بين الصلوات في تفاصيل اليوم أهدأ، ولا يميل النص'],
@@ -424,6 +430,12 @@
         'هذه الصفحة: ما الجديد في كل إصدار']
     ];
     return [
+      ['1.4.4',
+        'Steadier reminders: one that comes seconds after another is no longer skipped, and voices never overlap',
+        'The radio comes back by itself when a stream stops, and moving quickly between stations no longer stops it',
+        'The Home key goes to Home from any screen, and Back returns you to where you were',
+        'The top of Home makes room for a long Wi-Fi name, and night mode is easier to read',
+        'The remote\'s wheel scrolls lists, and a click on an empty place opens nothing'],
       ['1.4.3',
         "Monday's and Thursday's fasting reminders show their hadith, like the other fasts",
         'Turning between prayers in the day in detail is calmer, and no text tilts'],

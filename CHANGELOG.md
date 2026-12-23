@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.4.4] - 2026-12-23
 
 ### Fixed
 - The service skipped an event less than a minute after another (the "time is ending" line 10 s after a reminder),
@@ -18,6 +18,7 @@
 - `at=` (the preview) moves every screen, and from its first drawing.
 
 ### Changed
+- Settings → What's new has 1.4.4.
 - Back returns the focus to where it was on Home (the gear, a tile, All apps), and from the stations to the readers.
 - The pointer: OK acts only on what is under it, and the wheel scrolls lists, All apps and What's new.
 - Home's hint line says that Back shows the open apps.
