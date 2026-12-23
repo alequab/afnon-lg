@@ -72,6 +72,11 @@
     b.call(uri, JSON.stringify(params || {}));
   }
   function note(s) { luna(SVC + 'note', { text: s }); }
+  /** A script error goes to the service's log (a few per start: one that repeats every second must not fill it). */
+  var faults = 0;
+  window.addEventListener('error', function (e) {
+    if (e.message && ++faults <= 10) note('error: ' + e.message + ' (' + String(e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno + ')');
+  });
 
   // ---------------------------------------------------------------- settings (localStorage "afnon")
 
@@ -286,6 +291,10 @@
     if (cur) cur.classList.remove('f');
     cur = null;
   }
+  /** Whether focus can go back to e: still on the page and on screen (a card may have closed, a list or tile gone). */
+  function usable(e) {
+    return !!e && document.body.contains(e) && !!e.offsetParent && e.style.visibility !== 'hidden';
+  }
 
   // ---------------------------------------------------------------- screens
 
@@ -407,7 +416,7 @@
   var radioA = document.getElementById('radioPlayer');
   var soundA = document.getElementById('soundPlayer');
 
-  var Radio = { OFF: 0, CONNECTING: 1, PLAYING: 2, RETRYING: 3, PAUSED: 4, state: 0, wanted: false, failures: 0, timer: 0, since: 0, listeners: [] };
+  var Radio = { OFF: 0, CONNECTING: 1, PLAYING: 2, RETRYING: 3, PAUSED: 4, state: 0, wanted: false, failures: 0, timer: 0, since: 0, gen: 0, listeners: [] };
 
   function stationIndex() {
     for (var i = 0; i < DATA.STATIONS.length; i++) if (DATA.STATIONS[i].id === S.station) return i;
@@ -422,6 +431,7 @@
   }
   function radioRelease() {
     clearTimeout(Radio.timer);
+    Radio.gen++;
     if (radioA.getAttribute('src')) {
       radioA.pause();
       radioA.removeAttribute('src');
@@ -434,9 +444,12 @@
     radioRelease();
     radioSet(Radio.failures ? Radio.RETRYING : Radio.CONNECTING);
     Radio.since = Date.now();
+    Radio.moves = 0;
     radioA.src = station().url;
-    var p = radioA.play();
-    if (p && p.catch) p.catch(function (e) { if (Radio.wanted && radioA.getAttribute('src')) radioRetry('play: ' + e.name); });
+    // Only this connection's own failure: play() of the station before it is rejected too (AbortError) when another
+    // is picked while it was still connecting, and that made the new one wait 3 s and connect again.
+    var gen = Radio.gen, p = radioA.play();
+    if (p && p.catch) p.catch(function (e) { if (Radio.wanted && gen === Radio.gen) radioRetry('play: ' + e.name); });
     // A stream that never starts counts as a drop.
     Radio.timer = setTimeout(function () { if (Radio.state !== Radio.PLAYING) radioRetry('no sound after 25 s'); }, 25000);
   }
@@ -487,21 +500,39 @@
     radioSet(Radio.PLAYING);
   });
   radioA.addEventListener('error', function () {
-    if (!Radio.wanted || !radioA.getAttribute('src')) return;
-    radioRetry('error ' + (radioA.error ? radioA.error.code : '?'));
+    if (!Radio.wanted || !radioA.getAttribute('src') || !radioA.error) return;
+    radioRetry('error ' + radioA.error.code);
   });
   // A live stream never ends; if it does, the connection dropped.
   radioA.addEventListener('ended', function () { if (Radio.wanted) radioRetry('ended'); });
 
-  var Sound = { kind: null, onEnd: null };
+  /**
+   * A stream can stop without an error or an end (the network drops): the player just waits, and the radio stayed
+   * silent with «على الهواء» on screen. Called once a second while w (Radio or Live) plays: true once its position has
+   * stood still for STALL_S. Only after it was seen moving, for a stream whose position the TV doesn't report.
+   */
+  var STALL_S = 20;
+  function stalled(w, media) {
+    var at = media.currentTime;
+    if (at !== w.at) { w.at = at; w.moves = (w.moves || 0) + 1; w.still = 0; return false; }
+    return ++w.still >= STALL_S && w.moves > 5;
+  }
+  function streamWatch() {
+    if (Radio.state === Radio.PLAYING && stalled(Radio, radioA)) radioRetry('stalled');
+    if (Live.state === Live.PLAYING && Live.v && stalled(Live, Live.v)) liveFail('stalled');
+  }
+
+  var Sound = { kind: null, onEnd: null, gen: 0 };
   /** The adhan, a voice preview or a spoken clip, on the second player. onEnd(ok) when it ends or fails. */
   function playSound(url, kind, onEnd) {
     stopSound();
     Sound.kind = kind;
     Sound.onEnd = onEnd || null;
     soundA.src = url;
-    var p = soundA.play();
-    if (p && p.catch) p.catch(function (e) { if (Sound.kind === kind) { note('sound ' + kind + ' failed: ' + e.name); soundDone(false); } });
+    // This sound's own failure only: the one it replaced is rejected too (AbortError), after this one has started,
+    // and stopped it (moving quickly down the adhan voices left silence).
+    var gen = ++Sound.gen, p = soundA.play();
+    if (p && p.catch) p.catch(function (e) { if (Sound.kind && gen === Sound.gen) { note('sound ' + kind + ' failed: ' + e.name); soundDone(false); } });
   }
   function stopSound() {
     if (!Sound.kind) return;
@@ -521,7 +552,7 @@
   soundA.addEventListener('playing', function () {
     if (Sound.kind && Sound.kind !== 'clip') note('sound ' + Sound.kind + ' playing ' + String(soundA.getAttribute('src')).split('/').pop() + ' (' + Math.round(soundA.duration || 0) + ' s long)');
   });
-  soundA.addEventListener('error', function () { if (Sound.kind && soundA.getAttribute('src')) soundDone(false); });
+  soundA.addEventListener('error', function () { if (Sound.kind && soundA.getAttribute('src') && soundA.error) soundDone(false); });
 
   /**
    * A spoken line (Announce.java): before_/now_/end_ + the prayer, jumuah for Friday Dhuhr. The radio is lowered.
@@ -538,8 +569,9 @@
     if (!name || (Sound.kind && Sound.kind !== 'clip')) return;
     if (kind === 'before_' && BEFORE_AS_NOW) kind = 'now_';
     if (JUMUAH_CLIPS && friday && prayer === DHUHR && kind !== 'end_') name = 'jumuah';
-    radioA.volume = 0.3;
+    // Lowered after it starts: a clip that replaces another first ends that one, which brings the radio back up.
     playSound('sounds/announce/' + kind + name + '.wav', 'clip');
+    radioA.volume = 0.3;
   }
 
   // ---------------------------------------------------------------- live from Makkah and Madinah (Live.java)
@@ -653,6 +685,7 @@
       v.addEventListener('ended', function () { if (Live.v === v) liveFail('ended'); });
     }
     clearTimeout(Live.timer);
+    Live.moves = 0;
     Live.timer = setTimeout(function () { if (gen === Live.gen && Live.state !== Live.PLAYING) liveFail('no picture after 25 s'); }, 25000);
     v.src = url;
     var p = v.play();
@@ -703,9 +736,14 @@
   var home = screens.home = {
     lastMinute: -1, day: null, shift: 0, archFocused: false, lastRadio: null, card: null,
     build: buildHome,
-    show: function () { if (!home.card) focus(home.foot); },
+    // Back from another screen: the focus where it was left (the gear, a tile, All apps), else the arch's button.
+    show: function () {
+      var from = home.from;
+      home.from = null;
+      if (!home.card) focus(usable(from) ? from : home.foot);
+    },
     // The live video plays only on Home: Today's prayers, Settings, the call or the black screen stop it.
-    hide: function () { liveStop(); }
+    hide: function () { liveStop(); home.from = home.card ? null : cur; }
   };
 
   function buildHome() {
@@ -757,7 +795,7 @@
     night._focus = function () { setArchFocused(false); setHints(home.hints, [t.hintOk(S.night ? t.nightOff() : t.nightOn())]); };
 
     // Live, Radio and Wi-Fi side by side, ending 20px before the night button (MainActivity).
-    var pills = placeEnd(el('div', 'pills', e), 96 + 2 * (72 + 20), 56, null, 72);
+    var pills = home.pills = placeEnd(el('div', 'pills', e), 96 + 2 * (72 + 20), 56, null, 72);
     // Live from Makkah and Madinah: its list picks one (or Stop while one is on).
     var livePill = home.livePill = el('div', 't pill livepill', pills);
     livePill.appendChild(icon('live', 30, 1.8));
@@ -782,7 +820,7 @@
     // Wi-Fi: the network's name; OK opens the TV's network settings.
     var wifi = home.wifi = el('div', 't pill livepill', pills);
     wifi.appendChild(icon('wifi', 30, 1.8));
-    el('span', 'gap', wifi);
+    home.wifiGap = el('span', 'gap', wifi);
     home.wifiName = el('span', 'ssid nowrap ltr', wifi, 'Wi-Fi');
     wifi._ok = function () { launchApp('com.palm.app.settings', { target: 'network' }); };
     wifi._focus = function () { setArchFocused(false); setHints(home.hints, [t.hintOk(t.network())]); };
@@ -800,12 +838,42 @@
     buildRadioCard(e);
     home.hints = hintsEl(e, 760, 962);
 
-    foot._focus = function () { setArchFocused(true); setHints(home.hints, [t.hintOk(t.today()), t.hintApps()]); };
+    foot._focus = function () { setArchFocused(true); setHints(home.hints, [t.hintOk(t.today()), t.hintApps(), Live.place < 0 ? t.hintOpenApps() : '']); };
     gear._focus = function () { setArchFocused(false); setHints(home.hints, [t.hintOk(t.settings())]); };
     home.header = [livePill, radioPill, wifi, night, gear];
     home.ready = true;
     styleRadio();
     updateWifi();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { home.clockW = 0; fitHeader(); });
+  }
+
+  /**
+   * The clock and the header pills share a row 880px wide: with the radio connecting and a long network name the pills
+   * ran over the clock (by 108px at 12:58, in both languages). The clock keeps the room of its widest time, so nothing
+   * moves as the minutes pass; the network's name gives way: shorter, then only its icon (Afnon's fitHeader).
+   */
+  var HEADER_W = 1920 - 96 - 2 * (72 + 20) - 760, HEADER_GAP = 28, SSID_MIN = 70;
+  function fitHeader() {
+    if (!home.pills || !home.wifiName) return;
+    if (!home.clockW) {
+      var c = timeEl(home.el, 'clock disp num tnum');
+      c.style.cssText = 'position:absolute;visibility:hidden';
+      // 0 is Marcellus's widest digit; Amiri's Eastern ones vary too.
+      (h24 ? ['20:00', '20:58'] : ['10:00', '12:58']).forEach(function (s) {
+        c.firstChild.nodeValue = t.d(s) + (h24 ? '' : ' ');
+        c.lastChild.firstChild.nodeValue = h24 ? '' : t.ampm(false);
+        home.clockW = Math.max(home.clockW || 0, c.offsetWidth);
+      });
+      home.el.removeChild(c);
+    }
+    var name = home.wifiName;
+    name.style.display = home.wifiGap.style.display = '';
+    name.style.maxWidth = '';
+    var over = home.clockW + HEADER_GAP + home.pills.offsetWidth - HEADER_W;
+    if (over <= 0) return;
+    var room = name.offsetWidth - over;
+    if (room >= SSID_MIN) name.style.maxWidth = room + 'px';
+    else name.style.display = home.wifiGap.style.display = 'none';
   }
 
   function setArchFocused(f) {
@@ -963,6 +1031,8 @@
    */
   function openRunning() {
     var got = function (ids) {
+      // The answer comes a moment later: not over a card, another list or another screen.
+      if (screen !== home || home.card || ch.on) return;
       var apps = [];
       ids.forEach(function (id) { var a = appById(id); if (a && !HIDDEN_IDS[id]) apps.push(a); });
       if (!apps.length) { setHints(home.hints, [t.noOpenApps()]); return; }
@@ -1123,6 +1193,7 @@
       if (r.wifi && r.wifi.state === 'connected' && r.wifi.ssid) name = r.wifi.ssid;
       else if (r.wired && r.wired.state === 'connected') name = t.wired();
       setText(home.wifiName, name);
+      fitHeader();
     });
   }
 
@@ -1155,11 +1226,23 @@
     if (key === Apps.key) return;
     Apps.key = key;
     Apps.list = list;
+    var had = allCount(), app = cur && cur._app, at = cur && cur._i;
     fillHomeApps();
+    if (screen === home && app) {
+      // The focused tile may now hold another app (its hint says which), or none.
+      if (cur._app) cur._focus(); else focus(home.foot);
+    }
     if (allv.built) {
       fillAllApps();
-      // All apps opened before the list came: focus its first app now.
-      if (screen === allv && (!cur || !cur.classList.contains('alltile'))) focusAllTile(0);
+      if (screen !== allv || ch.on) return;
+      // All apps opened before the list came: its first app. Otherwise the same app, wherever it is now, or the
+      // place it had.
+      if (!had) focusAllTile(0);
+      else if (app) {
+        allv.tiles.forEach(function (x) { if (x._app && x._app.id === app.id) at = x._i; });
+        focusAllTile(at);
+        cur._focus();
+      }
     }
   }
 
@@ -1234,6 +1317,7 @@
     setText(home.playLabel, on ? t.radioStop() : t.radioPlay());
     setIcon(home.playIcon, on ? 'stop' : 'play');
     radioHints();
+    if (home.pillWords !== home.pillLabel._t) { home.pillWords = home.pillLabel._t; fitHeader(); }
   }
 
   /** Called every second: the countdown; once a minute (or when a prayer arrives) everything else. */
@@ -1453,7 +1537,7 @@
     if (this._app) allInfo(appName(this._app), this._fav >= 0 ? t.favNote(this._fav + 1) : t.notFav());
   }
 
-  function allCount() { return allv.count._n || 0; }
+  function allCount() { return allv.count && allv.count._n || 0; }
   function focusAllTile(i) {
     var n = allCount();
     if (!n) return focus(allv.back);
@@ -1463,6 +1547,16 @@
     else if (row >= allv.topRow + ALL_ROWS) allv.topRow = row - ALL_ROWS + 1;
     allv.grid.style.transform = allv.topRow ? 'translateY(' + (-allv.topRow * (ALL_H + ALL_GAP)) + 'px)' : '';
     focus(allv.tiles[i]);
+  }
+
+  /** The wheel turns the grid by a row; the focus stays at its place on the screen, under the pointer. */
+  function allWheel(d) {
+    var n = allCount(), to = Math.max(0, Math.min(Math.ceil(n / ALL_COLS) - ALL_ROWS, allv.topRow + d));
+    if (!n || to === allv.topRow) return;
+    var i = cur && cur._app && cur.classList.contains('alltile') ? cur._i : allv.topRow * ALL_COLS;
+    i += (to - allv.topRow) * ALL_COLS;
+    allv.topRow = to;
+    focusAllTile(i);
   }
 
   function allKey(k) {
@@ -1538,7 +1632,7 @@
   function showReminder() {
     if (!home.ready) return;
     if (home.card) dismissReminder();
-    var now = Date.now(), day = dayAt(now), n = names(day);
+    var now = Date.now() + home.shift, day = dayAt(now), n = names(day);
     var card = home.card = el('div', 'card', home.el);
     placeEnd(card, 96, 1080 - 56 - 300);
     card.style.top = '';
@@ -1563,7 +1657,9 @@
     if (!home.card) return;
     home.el.removeChild(home.card);
     home.card = null;
-    if (screen === home) focus(home.foot);
+    // Back to what had the focus: the fasting cards come and go by themselves, up to five times a day.
+    if (screen === home) focus(usable(home.cardReturn) ? home.cardReturn : home.foot);
+    home.cardReturn = null;
   }
   // ---------------------------------------------------------------- the fasting card (Afnon's TCL build)
 
@@ -1791,7 +1887,7 @@
 
   /** Every second: countdown and row statuses. Once a minute, or when a prayer time arrives: everything else. */
   function renderDay(force) {
-    var now = Date.now();
+    var now = Date.now() + home.shift;
     var minute = Math.floor(now / 60000);
     var arrived = day.d && Text.secondsUntil(day.d.nextTime, now) === 0;
     if (force || arrived || minute !== day.lastMinute || !day.d) {
@@ -1912,7 +2008,7 @@
     if (saveIt) { S.facing = day.picker.facing; saveSettings(); }
     closePickerView();
     if (day.fromSettings) return leaveDay();
-    renderDayMinute(Date.now());
+    renderDayMinute(Date.now() + home.shift);
     focus(day.room);
     day.room._focus();
   }
@@ -3003,7 +3099,7 @@
     if (s === ADJUST_S) return [0, 1, 2, 3, 4, 5].map(function (i) {
       return { kind: STEP, label: function () { return t.prayerNames()[i]; }, low: -30, high: 30, signed: true,
         help: function () {
-          var today = P.timesFor({ method: method(), madhab: S.madhab, adjust: S.adjust }, clock, Date.now(), 0);
+          var today = P.timesFor({ method: method(), madhab: S.madhab, adjust: S.adjust }, clock, Date.now() + home.shift, 0);
           return t.adjustTimeHelp(clockText(today[i]));
         },
         amount: function () { return S.adjust[i] | 0; },
@@ -3023,7 +3119,7 @@
       { kind: SEG, label: t.asrSchool, help: t.asrSchoolHelp, segs: t.asrSchools,
         selected: function () { return S.madhab === 'hanafi' ? 1 : 0; },
         select: function (i) { S.madhab = i === 1 ? 'hanafi' : 'shafi'; changed(true); } },
-      { kind: STEP, label: t.hijriAdjust, help: function () { return t.hijriToday(hijriText(dayAt(Date.now()))); },
+      { kind: STEP, label: t.hijriAdjust, help: function () { return t.hijriToday(hijriText(dayAt(Date.now() + home.shift))); },
         low: -2, high: 2, amount: function () { return S.hijri | 0; },
         value: function (n) { return t.days(n == null ? S.hijri | 0 : n); },
         setAmount: function (n) { S.hijri = n; changed(false); } },
@@ -3139,6 +3235,8 @@
     watch.day = null;
     watchRearm(Date.now());
     if (service) configureService();
+    home.clockW = 0;   // 12 or 24 hours
+    fitHeader();
     styleRadio();
   }
 
@@ -3313,7 +3411,7 @@
     if (!set.rows) return;
     var rows = set.rows[set.section];
     for (var i = 0; i < rows.length; i++) renderRow(rows[i]);
-    setTime(set.previewValue, dayAt(Date.now()).times[ASR]);
+    setTime(set.previewValue, dayAt(Date.now() + home.shift).times[ASR]);
   }
 
   /**
@@ -3487,6 +3585,16 @@
     if (ch.onFocus) ch.onFocus(i);
   }
 
+  /** The wheel turns the list by three rows; the focus stays at its place on the screen, under the pointer. */
+  function chooserWheel(d) {
+    var to = Math.max(0, Math.min(ch.count * 74 - 6 - ch.viewH, ch.scroll + d * 3 * 74));
+    if (to === ch.scroll) return;
+    var i = ch.index + Math.round((to - ch.scroll) / 74);
+    ch.scroll = to;
+    ch.list.style.transform = to ? 'translateY(' + (-to) + 'px)' : '';
+    focus(ch.items[Math.max(0, Math.min(ch.count - 1, i))]);
+  }
+
   function closeChooser(picked) {
     ch.on = false;
     ch.scrim.classList.remove('on');
@@ -3569,6 +3677,8 @@
         var sel = Math.max(0, found.indexOf(stationIndex()));
         openChooser(t.stationGroups()[g], found.map(function (i) { return t.stationChoice(DATA.STATIONS[i]); }), sel,
           function (k) { radioSwitch(found[k]); if (screen === set) refreshSettings(); });
+        // Back goes one step back, as in Location's lists.
+        ch.back = chooseStation;
       }, 0);
     });
   }
@@ -3608,10 +3718,11 @@
     if (now.ctx) endCall(false);
     ctx.key = key;
     ctx.opened = Date.now();
+    // An open list closes first: the focus to come back to is what it was opened from, not one of its rows.
+    if (ch.on) closeChooser(null);
     ctx.prev = screen && screen !== now ? screen : null;
     ctx.prevFocus = cur;
     now.ctx = ctx;
-    if (ch.on) closeChooser(null);
     show('now');
     var n = t.prayerNames();
     if (prayer === DHUHR && P.isFriday(clock, time)) n[DHUHR] = t.jumuah();
@@ -3664,7 +3775,7 @@
     if (ctx.radioHeld) radioResume(S.radioResume);
     if (!leave) return;
     show(ctx.prev ? nameOf(ctx.prev) : 'home');
-    if (ctx.prevFocus && ctx.prev) focus(ctx.prevFocus);
+    if (ctx.prev && usable(ctx.prevFocus)) focus(ctx.prevFocus);
     // Opened for the call over another app or input: back to it, by name when the service saw which it was. The
     // service's word counts even when the page thought it was in front (webOS brings it forward before the page
     // hears the launch), and stepping back from a call that started the launcher would land on LG's Home bar.
@@ -3679,7 +3790,7 @@
     var ctx = now.ctx;
     endCall(false);
     show(ctx.prev ? nameOf(ctx.prev) : 'home');
-    if (ctx.prevFocus && ctx.prev) focus(ctx.prevFocus);
+    if (ctx.prev && usable(ctx.prevFocus)) focus(ctx.prevFocus);
   }
 
   function nameOf(s) { for (var k in screens) if (screens[k] === s) return k; return 'home'; }
@@ -3698,7 +3809,7 @@
    * and the announcement come from here at once (the service's events land a few seconds later and are skipped).
    * Only changes while the page runs count: arm() takes whatever is already due as done.
    */
-  var watch = { reminded: '', called: '', announced: '', day: null, minute: -1 };
+  var watch = { reminded: '', called: '', announced: '', card: '', day: null, minute: -1 };
 
   function due(nowMs) {
     var minute = Math.floor(nowMs / 60000);
@@ -3764,9 +3875,14 @@
       key = d.nextIndex + ':' + d.nextTime;
       if (key !== watch.reminded) {
         watch.reminded = key;
-        if (screen === home) showReminder();
+        // Under an open list the card would take its keys: it comes when the list closes.
+        if (screen === home) { if (ch.on) watch.card = key; else showReminder(); }
         if (S.remindVoice) speak('before_', d.nextIndex, d.friday);
       }
+    }
+    if (watch.card && !ch.on) {
+      if (r.remind && screen === home && watch.card === d.nextIndex + ':' + d.nextTime) showReminder();
+      watch.card = '';
     }
     // After any line that is playing (the next prayer's reminder often comes at the same moment).
     if (r.end && !dream.on && !offv.on && !Sound.kind) {
@@ -3808,6 +3924,7 @@
   /** explicit: the Screen off button, which may show the TV's Allow prompt again after a No. */
   function panel(want, explicit) {
     Panel.want = want;
+    if (want) Panel.asked = Date.now();
     if (want && explicit) Panel.explicit = true;
     panelSync();
   }
@@ -3910,6 +4027,7 @@
     if (!offv.el) buildOff();
     setText(offv.note, t.station(station()) + '\n' + t.screenOffNote());
     offv.el.classList.add('on');
+    stage.classList.add('veiled');
     offv.on = true;
     fadeOffNote(6000);
     tellService();
@@ -3931,6 +4049,7 @@
     offv.on = false;
     clearTimeout(offv.timer);
     offv.el.classList.remove('on');
+    stage.classList.remove('veiled');
     setBarsLive(offv.bars, false);
     panel(false);
   }
@@ -3987,6 +4106,7 @@
     // The design's own spot first; drifting starts a minute later.
     placeDream(1140, 200);
     dream.el.classList.add('on');
+    stage.classList.add('veiled');
     tellService();
     note('dim screen on');
     renderDream(Date.now());
@@ -3995,6 +4115,7 @@
     dream.on = false;
     clearTimeout(dream.fade);
     dream.el.classList.remove('on');
+    stage.classList.remove('veiled');
     setBarsLive(dream.bars, false);
     if (dream.dark) { dream.dark = false; panel(false); }
   }
@@ -4108,6 +4229,8 @@
       { clientName: name, ack: !mine, timestamp: r.timestamp });
     if (!mine) return;
     note('LG screensaver declined');
+    // Not over the live video: someone is watching it.
+    if (Live.state === Live.PLAYING) return;
     if (!dream.on && !offv.on && screen !== now) { showDream(); dream.lg = true; }
   }
 
@@ -4115,6 +4238,8 @@
   function tick(force) {
     clearTimeout(tickTimer);
     if (document.hidden) { Time.lastTick = 0; return; }
+    // The next second is set before anything is drawn: an error below costs that second, not the clock and the adhan.
+    tickTimer = setTimeout(tick, 1000 - (Date.now() % 1000) + 5);
     var nowMs = Date.now();
     // A jump of more than a minute between seconds: the clock was set (or changed by hand).
     if (Time.lastTick && Math.abs(nowMs - Time.lastTick - 1000) > 60000) {
@@ -4123,6 +4248,7 @@
       return clockChanged();
     }
     Time.lastTick = nowMs;
+    streamWatch();
     // Until the clock is set: no times on Home, nothing called or spoken.
     home.el && home.el.classList.toggle('notime', !Time.valid);
     if (!Time.valid) {
@@ -4134,7 +4260,6 @@
         home.arch.sub2.style.display = 'none';
         home.lastMinute = -1;
       }
-      tickTimer = setTimeout(tick, 1000);
       return;
     }
     if (Math.floor(nowMs / 60000) !== toldMinute) { toldMinute = Math.floor(nowMs / 60000); tellService(true); }
@@ -4150,7 +4275,6 @@
     else if (screen === allv) renderAll();
     watchTick(nowMs);
     if (!dream.on && !offv.on && Radio.wanted && screen !== now && nowMs - lastInput >= IDLE_MS) showDream();
-    tickTimer = setTimeout(tick, 1000 - (Date.now() % 1000) + 5);
   }
 
   // ---------------------------------------------------------------- keys
@@ -4173,7 +4297,7 @@
       var x = cur;
       clearTimeout(hold.timer);
       hold.on = x;
-      hold.timer = setTimeout(function () { if (hold.on === x) { hold.on = null; arrange(x); } }, HOLD_MS);
+      hold.timer = setTimeout(function () { if (hold.on !== x) return; hold.on = null; if (screen === allv && cur === x && !ch.on) arrange(x); }, HOLD_MS);
       return;
     }
     key(k);
@@ -4209,8 +4333,8 @@
   }
 
   // The Magic Remote's pointer: hovering focuses, clicking is OK.
-  stage.addEventListener('mouseover', function (e) {
-    var x = e.target;
+  stage.addEventListener('mouseover', function (e) { point(e.target); });
+  function point(x) {
     while (x && x !== stage && !(x.classList && x.classList.contains('t'))) x = x.parentNode;
     if (!x || x === stage || x === cur) return;
     if (ch.on && x.parentNode !== ch.list) return;
@@ -4228,13 +4352,30 @@
       return;
     }
     if (x.offsetParent) focus(x);
-  });
+  }
   stage.addEventListener('click', function (e) {
     lastInput = Date.now();
     if (wake()) return;
     // Settings: − / + and a choice's segments act at once under the pointer.
     if (screen === set && !ch.on && pointerSetting(e.target)) return;
-    if (cur) key(KEY.OK);
+    // The two screens with nothing to point at take a click anywhere as OK: the live video in full (its quality
+    // list) and the day in detail (its next look).
+    if (!ch.on && (screen === dt || screen === home && Live.full && !home.card)) return key(KEY.OK);
+    // Elsewhere only what is under the pointer: a click on an empty place opened whatever had the focus.
+    point(e.target);
+    if (cur && cur.contains(e.target)) key(KEY.OK);
+  });
+  // The Magic Remote's wheel turns what doesn't fit on one screen: a list, All apps, What's new.
+  var wheelAt = 0;
+  stage.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    lastInput = Date.now();
+    if (wake() || !e.deltaY || Date.now() - wheelAt < 100) return;
+    wheelAt = Date.now();
+    var d = e.deltaY > 0 ? 1 : -1;
+    if (ch.on) chooserWheel(d);
+    else if (screen === allv) allWheel(d);
+    else if (screen === set && set.section === NEWS_S) set.news.scrollTop += d * 240;
   });
 
   // ---------------------------------------------------------------- leaving and coming back
@@ -4248,8 +4389,11 @@
     if (document.hidden) {
       // Leaving Afnon (Home, another app) ends the call, as NowActivity.onStop does, and stops the radio and any
       // preview: nothing of Afnon's keeps playing behind another app.
+      // The dim screen goes too, or it would be what the Home key comes back to.
+      wake();
       if (now.ctx) leaveCall();
-      if (ch.on && ch.onFocus) closeChooser(null);
+      // An open list would be stale on the way back (the open apps), or hold the Home key's place.
+      if (ch.on) closeChooser(null);
       stopPreview();
       radioStop();
       liveStop();
@@ -4267,6 +4411,24 @@
       tick(true);
     }
   });
+
+  /**
+   * The Home key while Afnon is in front: the stand-in launches it again with no params (boot/90-afnon-launcher).
+   * Home itself from any screen, with the dim screen, lists and full screen closed; the call stays (it ends with its
+   * own buttons), as does a card. The boot script launches it the same way when the panel goes off, just after
+   * Screen off: that one must not turn the panel on again.
+   */
+  function goHome() {
+    if (now.ctx) return;
+    if ((offv.on || dream.on) && Panel.want && Date.now() - Panel.asked < 10000) return;
+    wake();
+    if (ch.on) closeChooser(null);
+    day.fromSettings = false;
+    if (screen !== home) show('home');
+    closeRadioCard(false);
+    liveFull(false);
+    if (!home.card) focus(home.foot);
+  }
 
   /**
    * Tells the service whether Afnon is in front and on Home, where it shows the reminder card and says the
@@ -4480,6 +4642,7 @@
   document.addEventListener('webOSRelaunch', function (e) {
     var p = (e && e.detail) || launchParams();
     if (!(p.call != null && p.call !== '') && PS.activate) PS.activate();
+    if (!Object.keys(p).length) return goHome();
     params(p, true);
   });
 
@@ -4521,6 +4684,8 @@
   } catch (e) { reveal(); }
   setTimeout(reveal, 1500);
 
+  // at= (a test) before the first screen is drawn, or it and the fasting card show the real day.
+  if (first.at && !isNaN(Date.parse(first.at))) home.shift = Date.parse(first.at) - Date.now();
   watchArm(Date.now());
   if (back && back.home) show('home');
   else if (back) {

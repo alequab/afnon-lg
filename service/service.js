@@ -28,6 +28,11 @@ const LOG = '/tmp/afnon-launcher-service.log';
  */
 const CLIP_DIRS = [path.join(__dirname, 'announce'), path.join(__dirname, '..', '..', 'applications', APP, 'sounds', 'announce')];
 const STATE = path.join(__dirname, 'state.json');
+/**
+ * Where the page last said it is, once a minute: in RAM, so the TV's flash isn't written every minute for it (the
+ * settings in STATE are written only when they change). Gone after a restart, when the page is gone too.
+ */
+const PAGE = '/tmp/afnon-launcher-page.json';
 const AM = 'luna://com.palm.activitymanager';
 const CHAIN = 'afnon-next', TEST = 'afnon-test';
 /** An event this late (the TV was off or asleep and Quick Start+ resumed it) is skipped. */
@@ -72,11 +77,15 @@ function call(uri, params, timeoutMs) {
     });
 }
 
-/** Keeps this process alive (webos-service exits a few seconds after its last request) until release(). */
+let holds = 0;
+/**
+ * Keeps this process alive (webos-service exits a few seconds after its last request) until release(). Each has its
+ * own name: two events can be at work at once.
+ */
 function hold(name) {
     let activity = null, released = false;
     try {
-        service.activityManager.create(name, a => {
+        service.activityManager.create(name + '-' + process.pid + '-' + (++holds), a => {
             activity = a;
             if (released) service.activityManager.complete(a, () => {});
         });
@@ -88,15 +97,24 @@ function hold(name) {
     };
 }
 
-function readState() {
-    try { return JSON.parse(fs.readFileSync(STATE, 'utf8')); } catch (e) { return {}; }
+function readJson(file) {
+    try { return JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { return {}; }
 }
+/** Whole or not at all: a power cut while it is written leaves the file as it was, never half of one. */
+function writeJson(file, o) {
+    try {
+        fs.writeFileSync(file + '.new', JSON.stringify(o));
+        fs.renameSync(file + '.new', file);
+    } catch (e) { log(path.basename(file) + ' not saved: ' + e.message); }
+}
+/** What outlives a restart: { settings, app }. */
+function readState() { return readJson(STATE); }
 
 function writeState(patch) {
-    const st = readState();
+    const st = readState(), before = JSON.stringify(st);
+    ['visible', 'home', 'visibleAt'].forEach(k => { delete st[k]; });   // in PAGE since 1.4.4
     Object.keys(patch).forEach(k => { st[k] = patch[k]; });
-    try { fs.writeFileSync(STATE, JSON.stringify(st)); } catch (e) { log('state not saved: ' + e.message); }
-    return st;
+    if (JSON.stringify(st) !== before) writeJson(STATE, st);
 }
 
 /** "YYYY-MM-DD HH:MM:SS" in UTC, the Activity Manager's schedule format. */
@@ -194,7 +212,7 @@ async function createActivity(name, ev, s) {
     const activity = {
         name, description: 'Afnon: ' + ev.kind + ' for prayer ' + ev.prayer,
         type: { foreground: true, persist },
-        schedule: { start: utc(ev.at), precise: true },
+        schedule: { start: utc(Math.max(ev.at, Date.now() + 2000)), precise: true },
         callback: { method: 'luna://' + SELF + '/fire', params: { ev, s } }
     };
     let r = await call(AM + '/create', { activity, start: true, replace: true });
@@ -208,8 +226,9 @@ async function createActivity(name, ev, s) {
     return r;
 }
 
+/** The first event after `after`; one a few seconds past by now (the last event's voice was playing) comes at once. */
 async function scheduleNext(s, after) {
-    const ev = nextEvent(s, Math.max(after || 0, Date.now() + 1000));
+    const ev = nextEvent(s, after);
     if (!ev) { log('nothing to schedule'); return null; }
     const r = await createActivity(CHAIN, ev, s);
     log('next ' + ev.kind + ' p' + ev.prayer + ' at ' + utc(ev.at) + 'Z -> ' + (r && r.returnValue ? 'ok #' + r.activityId : JSON.stringify(r)));
@@ -242,6 +261,13 @@ function toast(message) {
  * type for tests ("media" by default).
  */
 function voice(clip, opts) {
+    // One after another: the end of a prayer's time is often ten seconds after the next prayer's reminder.
+    const turn = voices.then(() => play(clip, opts));
+    voices = turn.catch(() => {});
+    return turn;
+}
+let voices = Promise.resolve();
+function play(clip, opts) {
     opts = opts || {};
     const file = CLIP_DIRS.map(d => path.join(d, clip + '.wav')).filter(f => fs.existsSync(f))[0];
     if (!file) { log('voice: no ' + clip); return Promise.resolve(false); }
@@ -373,10 +399,9 @@ service.register('configure', async msg => {
     const release = hold('afnon-configure');
     try {
         const s = settings(msg.payload.settings, readState().settings);
-        const patch = appPatch(msg.payload, { settings: s });
-        if (typeof msg.payload.visible === 'boolean') { patch.visible = msg.payload.visible; patch.visibleAt = Date.now(); }
-        writeState(patch);
-        const ev = await scheduleNext(s, Date.now());
+        writeState(appPatch(msg.payload, { settings: s }));
+        if (typeof msg.payload.visible === 'boolean') pageAt(msg.payload.visible, msg.payload.visible && !!readJson(PAGE).home);
+        const ev = await scheduleNext(s, Date.now() + 1000);
         msg.respond({ returnValue: true, next: ev, persist });
     } catch (e) {
         log('configure failed: ' + e.stack);
@@ -390,20 +415,23 @@ service.register('configure', async msg => {
  * minute while it is in front.
  */
 service.register('visible', msg => {
-    const before = readState();
+    const before = readJson(PAGE);
     const v = !!msg.payload.visible, home = !!msg.payload.home;
     if (before.visible !== v || !!before.home !== home) log('page ' + (v ? 'in front' + (home ? ' on Home' : '') : 'behind or closed'));
-    writeState(appPatch(msg.payload, { visible: v, home, visibleAt: Date.now() }));
+    pageAt(v, home);
+    writeState(appPatch(msg.payload, {}));
     msg.respond({ returnValue: true });
 });
+
+function pageAt(visible, home) { writeJson(PAGE, { visible, home, visibleAt: Date.now() }); }
 
 /**
  * Where the page is, as it last said: 'home' (it shows the reminder card and speaks itself), 'front' (another of
  * its screens: it speaks, the toast is still wanted) or null (closed or behind another app). Its word counts for
- * three minutes only, so a page that was killed can't keep the reminders quiet.
+ * PAGE_FRESH_MS only, so a page that was killed can't keep the reminders quiet.
  */
 function pageState() {
-    const st = readState();
+    const st = readJson(PAGE);
     if (st.visible !== true || !(Date.now() - (st.visibleAt || 0) < PAGE_FRESH_MS)) return null;
     return st.home ? 'home' : 'front';
 }
@@ -418,6 +446,12 @@ service.register('fire', async msg => {
     const s = settings(p.s || readState().settings);
     const ev = p.ev || {};
     const late = Date.now() - (ev.at || 0);
+    // A test leaves the chain alone; a real event first schedules the one after itself, so a voice that hangs or a
+    // process that dies can't end the chain. The one after this event, not after now: an end 10 s after a reminder
+    // was skipped when the reminder's voice took that long. After a sleep, from now on.
+    if (!p.test) {
+        try { await scheduleNext(s, late > LATE_MS ? Date.now() + 1000 : ev.at || Date.now()); } catch (e) { log('schedule failed: ' + e.stack); }
+    }
     try {
         if (late > LATE_MS) log('skip ' + ev.kind + ' p' + ev.prayer + ', ' + Math.round(late / 1000) + ' s late');
         else {
@@ -425,8 +459,6 @@ service.register('fire', async msg => {
             await act(ev, s, Object.assign({ test: !!p.test }, p.opts || {}));
         }
     } catch (e) { log('fire failed: ' + e.stack); }
-    // A test leaves the chain alone; a real event schedules the one after itself.
-    if (!p.test) await scheduleNext(s, Math.max(Date.now(), ev.at || 0));
     release();
 });
 
@@ -483,7 +515,7 @@ service.register('note', msg => {
 service.register('status', msg => {
     const st = readState();
     const s = settings(st.settings);
-    msg.respond({ returnValue: true, visible: st.visible, next: nextEvent(s, Date.now()), tzOffset: new Date().getTimezoneOffset(),
+    msg.respond({ returnValue: true, visible: readJson(PAGE).visible, next: nextEvent(s, Date.now()), tzOffset: new Date().getTimezoneOffset(),
         zone: Prayer.deviceZoneName(), deviceClock: clockFor(s).useDevice, node: process.version });
 });
 

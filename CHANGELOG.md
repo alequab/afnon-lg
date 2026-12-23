@@ -1,5 +1,32 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- The service skipped an event less than a minute after another (the "time is ending" line 10 s after a reminder),
+  and spoken lines could overlap. The next event is now set before the current one acts, and lines wait their turn.
+- Moving quickly between radio stations or adhan voices no longer stops the one just chosen (the player's abort of
+  the old one was taken for a failure of the new one).
+- A radio or live stream that stops without an error is noticed after 20 s: the radio reconnects, the video says so.
+- An error on the page no longer stops the clock, and is written to the service's log.
+- Focus: kept after a call over an open list or a card, and on the same app when the list of apps changes. A reminder
+  waits while a list is open, and a call closes the list (OK could open Today's prayers instead).
+- The Home key goes to Home from any screen, closing the dim screen, lists and full-screen video.
+- The clock and the header's buttons no longer overlap with a long Wi-Fi name or while the radio connects: the name
+  gets shorter, then leaves only its icon.
+- LG's screensaver no longer opens the dim screen over a playing live video.
+- `at=` (the preview) moves every screen, and from its first drawing.
+
+### Changed
+- Back returns the focus to where it was on Home (the gear, a tile, All apps), and from the stations to the readers.
+- The pointer: OK acts only on what is under it, and the wheel scrolls lists, All apps and What's new.
+- Home's hint line says that Back shows the open apps.
+- Night mode: small text in Settings and Today's prayers is easier to read (4.5:1 or more). A switch that is on is
+  plaster, not gold: gold is the focus.
+- A clearer compass on Today & Qibla.
+- Less writing to the TV's flash: the page's once-a-minute sign is in memory, and the service's state is saved only
+  when it changes, whole or not at all.
+
 ## [1.4.3] - 2026-12-09
 
 ### Added

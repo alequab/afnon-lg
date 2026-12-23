@@ -314,6 +314,7 @@
   // Back on Home a second time: the open apps.
   T.openApps = function () { return this.ar ? 'التطبيقات المفتوحة' : 'Open apps'; };
   T.closeAll = function () { return this.ar ? 'إغلاق الكل' : 'Close all'; };
+  T.hintOpenApps = function () { return this.ar ? 'رجوع  التطبيقات المفتوحة' : 'Back  Open apps'; };
   T.noOpenApps = function () { return this.ar ? 'لا توجد تطبيقات مفتوحة' : 'No apps are open'; };
   T.hintOpen = function () { return this.ar ? 'OK  فتح' : 'OK  Open'; };
 
