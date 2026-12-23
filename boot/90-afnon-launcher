@@ -20,6 +20,8 @@
 #     restart without this script leaves the TV as it was. Ideas from lasharor's cleanyourtv-WebOS (MIT).
 #  8. Listens for the launcher's service (a named pipe): LG's On Timer set for the next picked adhan, so the TV turns
 #     on for it, standby again after it, the updates, and uninstalling an app the viewer installed (All apps, hold OK).
+#  9. Off unless asked for (touch /var/lib/afnon-launcher/warm; not tested enough yet): when LG closes the launcher behind
+#     another app to give that app its memory, starts it again there, hidden, so Home comes back sooner.
 # By hand: `90-afnon-launcher update` checks for an update now; `90-afnon-launcher lg-home` gives Home back to LG
 # until the next restart (touch /var/lib/afnon-launcher/no-home to keep it so; no-debloat for the clean-up).
 
@@ -139,8 +141,11 @@ sounds() {
   if [ "$(count $DIR/sounds/adhan)" -gt "$(count $KEEP/sounds/adhan)" ]; then
     rm -rf $KEEP/sounds && cp -r $DIR/sounds $KEEP/sounds && log "sounds kept"
   elif [ "$(count $DIR/sounds/adhan)" -eq 0 ] && [ "$(count $KEEP/sounds/adhan)" -gt 0 ]; then
-    rm -rf $DIR/sounds && cp -r $KEEP/sounds $DIR/sounds && log "sounds put back"
+    # Into the folder, not beside it: two runs at once left a second copy (25 MB) inside the first.
+    rm -rf $DIR/sounds && mkdir -p $DIR/sounds && cp -r $KEEP/sounds/. $DIR/sounds/ && log "sounds put back"
   fi
+  # The second copy that the versions before left.
+  [ -d $DIR/sounds/sounds ] && rm -rf $DIR/sounds/sounds && log "second copy of the sounds removed"
   if [ -d $SVCDIR ] && [ "$(count $SVCDIR/announce)" -lt "$(count $DIR/sounds/announce)" ]; then
     rm -rf $SVCDIR/announce && cp -r $DIR/sounds/announce $SVCDIR/announce && log "service's spoken lines put back"
   fi
@@ -429,11 +434,32 @@ watchApps() {
 
 # Notes in the log when the TV closes the launcher (to see what a long press of Back does). The Home key is left
 # to the TV: it opens LG's own Home bar.
+# LG closes the launcher when an app that isn't loaded yet starts, however much memory is free, and Home then took 2.5 s
+# to come back. Started again hidden once that app is up, it takes 0.3 s. Not when little memory is left, and not twice in a row: closed
+# again within a minute and a half, the app in front does need that memory.
+WARM=/tmp/afnon-launcher-warm
+warm() {
+  [ -f $KEEP/warm ] && [ ! -f $KEEP/no-warm ] || return
+  s=$(date +%s)
+  [ $((s - $(cat $WARM 2>/dev/null || echo 0))) -lt 90 ] && { log "warm: closed again, left so"; return; }
+  sleep 15
+  case "$(front)" in "$APP"|"") return ;; esac
+  luna-send -n 1 -w 5000 luna://com.webos.service.tvpower/power/getPowerState '{}' </dev/null 2>/dev/null | grep -q '"state": *"Active"' || return
+  luna-send -n 1 -w 5000 luna://com.webos.applicationManager/running '{}' </dev/null 2>/dev/null | grep -q "\"$APP\"" && return
+  [ "$(awk '/^MemAvailable/{print int($2 / 1024)}' /proc/meminfo)" -ge 250 ] || { log "warm: too little memory"; return; }
+  date +%s > $WARM
+  luna-send -n 1 -w 8000 luna://com.webos.applicationManager/launch "{\"id\":\"$APP\",\"preload\":\"full\"}" </dev/null 2>/dev/null |
+    grep -q '"returnValue": *true' && log "warm: started behind $(front)"
+}
+
 watchClose() {
   while true; do
     luna-send -i luna://com.webos.applicationManager/getAppLifeEvents '{"subscribe":true}' 2>/dev/null |
       while read -r line; do
-        case "$line" in *'"event":"close"'*"\"appId\":\"$APP\""*) log "closed: $line" ;; esac
+        case "$line" in *'"event":"close"'*"\"appId\":\"$APP\""*)
+          log "closed: $line"
+          case "$line" in *memoryReclaim*) warm </dev/null & ;; esac ;;
+        esac
       done
     sleep 5
   done

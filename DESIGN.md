@@ -340,6 +340,8 @@ Mistakes made once on this launcher, each now a check before any UI change ships
 - **Two answers never start with the same word.** «إلغاء» beside «إلغاء التثبيت» reads alike: name what each one does.
 - **Look on the TV, not only the PC.** On Afnon the tag pressing on the prayer name showed only on the 720p panel; on
   LG, check on the 65UN7240 (1080p, Chromium 68) after the preview, with `tools\install-tv.ps1`.
+- **Restyle little.** Styling costs the TV about 0.2 ms an element. Hide a screen by transform and opacity, never by
+  display or visibility, and set a custom property on the few elements that use it, not on the screen.
 - **Sweep, don't spot-check.** Arabic, English and Eastern digits; winter and summer; morning, inside each forbidden
   time and night (Afnon: pc-tests/render.ps1; LG: `tools\sweep.ps1`, headless Edge, a contact sheet in
   `..\.tmp\sweep\index.html`). One clock time hides most collisions.

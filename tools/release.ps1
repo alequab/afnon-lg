@@ -20,7 +20,7 @@ $svc = "$stage-service"
 Remove-Item -Recurse -Force $svc -ErrorAction SilentlyContinue
 robocopy (Join-Path $root 'service') $svc /E /XD announce /XF state.json /NFL /NDL /NJH /NJS /NP | Out-Null
 foreach ($f in 'adhan.js', 'prayer.js', 'text.js') { Copy-Item (Join-Path $root "app\js\$f") $svc -Force }
-ares-package.cmd $stage $svc -o $out --no-minify 2>&1 | Where-Object { $_ -match 'Create|Success|rror' }
+ares-package.cmd $stage $svc -o $out 2>&1 | Where-Object { $_ -match 'Create|Success|rror' }
 Remove-Item -Recurse -Force $stage, $svc
 $ipk = Get-ChildItem (Join-Path $out '*.ipk') | Select-Object -First 1
 "v$version  {0}  {1:N1} MB" -f $ipk.FullName, ($ipk.Length / 1MB)

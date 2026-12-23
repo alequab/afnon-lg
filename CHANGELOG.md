@@ -1,5 +1,26 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- The launcher opens about a third sooner: 800 to 520 ms on the TV (65UN7240PVG), from the page's start to Home on screen,
+  with a quarter less CPU. Each font was loaded twice (`rel=preload` doesn't match from the TV's own files), and Home was
+  laid out again for each font and each size its times were tried at. Its fonts, app list and icons now come first, and it
+  is laid out once.
+- Screens open again in 9 to 20 ms of work instead of 36 to 79: one that isn't on stays laid out, outside the stage. All
+  apps, Today's prayers and Settings are built while Home rests.
+- Hijri dates come from Umm al-Qura's table instead of the engine's calendar (100 times quicker, and the same in the
+  service). `tools/hijri-table.js` prints the table and checks each of its 106,665 days. A day's prayer times are worked
+  out once.
+- Off unless asked for (`touch /var/lib/afnon-launcher/warm`): when LG closes the launcher behind another app, the boot script
+  starts it again there, hidden, so Home comes back sooner.
+- Packages carry minified scripts.
+
+### Fixed
+- On opening, a fasting card's title and the strip's tags were fitted before their font had come, so a title could take two
+  lines when it fits on one.
+- After an update the boot script could put a second copy of the sounds (25 MB) inside the first.
+
 ## [1.6.0] - 2026-12-23
 
 From Afnon's `tcl-live` branch (alequab's fork, faf8336), which now has egyjs's 0.10 and after.

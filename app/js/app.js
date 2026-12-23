@@ -4,8 +4,8 @@
  * the Android app's MainActivity, AllAppsActivity, PrayerDayActivity, SettingsActivity and NowActivity. The
  * boot script (boot/90-afnon-launcher) gives it the permissions and icons a web app can't get by itself.
  *
- * Rules for this TV (webOS 5, Chromium 68, ~320 MB free): ES5 only; every screen is built once, the first time
- * it opens, and then shown or hidden; the countdown changes one text node a second; only transform and opacity
+ * Rules for this TV (webOS 5, Chromium 68, ~320 MB free): ES5 only; every screen is built once, while Home
+ * rests or the first time it opens, and then waits outside the stage (css .screen); the countdown changes one text node a second; only transform and opacity
  * animate. Focus is a class ("f") moved by our own D-pad map, as on Android (FocusMap.dc.html, swapped in RTL).
  * The launcher's own service (tv.afnon.launcher.service) does everything that must happen while the page is closed.
  */
@@ -147,7 +147,13 @@
     var f = String(PS.timeFormat || '');
     if (/24/.test(f)) return true;
     if (/12/.test(f)) return false;
-    try { return new Intl.DateTimeFormat(tvLocale, { hour: 'numeric' }).resolvedOptions().hour12 === false; } catch (e) { return false; }
+    // The engine's first answer takes 55 ms of the start on the TV: kept for this language and this engine.
+    var key = tvLocale + '|' + navigator.userAgent + '|', kept = localGet('afnon-h24') || '';
+    if (kept.slice(0, -1) === key) return kept.slice(-1) === '1';
+    var h = false;
+    try { h = new Intl.DateTimeFormat(tvLocale, { hour: 'numeric' }).resolvedOptions().hour12 === false; } catch (e) { return false; }
+    localSet('afnon-h24', key + (h ? '1' : '0'));
+    return h;
   }
 
   /** Everything that follows from the settings: Text, direction, 12/24 h, the city and its clock. */
@@ -348,6 +354,7 @@
   var cur = null;
   function focus(e) {
     if (!e || cur === e) return;
+    if (opening) { still(cur); still(e); }
     if (cur) cur.classList.remove('f');
     cur = e;
     e.classList.add('f');
@@ -359,15 +366,28 @@
   }
   /** Whether focus can go back to e: still on the page and on screen (a card may have closed, a list or tile gone). */
   function usable(e) {
-    return !!e && document.body.contains(e) && !!e.offsetParent && e.style.visibility !== 'hidden';
+    return !!e && document.body.contains(e) && !e.closest('.screen:not(.on)') && !!e.offsetParent && e.style.visibility !== 'hidden';
   }
 
   // ---------------------------------------------------------------- screens
 
   var screens = {}, screen = null;
+  /** Home is built but not laid out until its fonts are in (see reveal, at the start). */
+  var waiting = false;
+  /** Called when the first app list and its icons are in: the first screen waits for them too. */
+  var listed = null;
+  /** No transitions on e until it has been drawn once: a new screen appears as it is (css .still). */
+  var opening = false;
+  function still(e) {
+    if (!e || e.classList.contains('still')) return;
+    e.classList.add('still');
+    requestAnimationFrame(function () { requestAnimationFrame(function () { e.classList.remove('still'); }); });
+  }
   function show(name) {
     var s = screens[name];
     if (!s.built) { s.build(); s.built = true; }
+    opening = screen !== s;
+    if (opening) still(s.el);
     if (screen && screen !== s) {
       screen.el.classList.remove('on');
       if (screen.hide) screen.hide();
@@ -375,6 +395,7 @@
     screen = s;
     s.el.classList.add('on');
     if (s.show) s.show();
+    opening = false;
     tellService();
     tick(true);
   }
@@ -944,7 +965,18 @@
     styleRadio();
     updateWifi();
     styleUpdate();
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { refit(); home.clockW = 0; fitHeader(); home.cellsKey = ''; fitCells(); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHome);
+  }
+
+  /** What Home measures, once its fonts are in (and it is laid out: see `waiting`). */
+  function fitHome() {
+    if (home.fitted || waiting) return;
+    home.fitted = !document.fonts || document.fonts.status === 'loaded';
+    refit();
+    home.clockW = 0;
+    fitHeader();
+    home.cellsKey = '';
+    fitCells();
   }
 
   /**
@@ -1123,7 +1155,8 @@
 
   // ---------------------------------------------------------------- launcher: the apps (Apps.java)
 
-  var Apps = { list: [], key: '', loaded: false, badIcon: {} };
+  // early: the first screen's icons, held until it has used them.
+  var Apps = { list: [], key: '', loaded: false, badIcon: {}, early: [] };
   /** Home's favourites row is never shorter than FAV_SLOTS (other apps fill it) nor longer than FAV_MAX. */
   var FAV_SLOTS = 4, FAV_MAX = 6;
   var DEFAULT_FAVS = ['youtube.leanback.v4', 'net.mbc.shahid-lgapp', 'com.webos.app.browser', 'com.webos.app.livetv'];
@@ -1183,6 +1216,9 @@
   /** "Favourites first, in their saved order; then the rest by name in the screen's language" (Apps.sorted). */
   function sortedApps() {
     var favs = savedFavs(), out = [], rest = [];
+    // Asked for several times each time the rows are filled: sorted again only when something it depends on changed.
+    var key = favs.join();
+    if (sorted && sorted.list === Apps.list && sorted.t === t && sorted.key === key) return sorted.out.slice();
     favs.forEach(function (id) { var a = appById(id); if (a) out.push(a); });
     Apps.list.forEach(function (a) { if (favs.indexOf(a.id) < 0) rest.push(a); });
     var order = null;
@@ -1191,8 +1227,10 @@
       var x = appName(a), y = appName(b);
       return order ? order.compare(x, y) : x < y ? -1 : x > y ? 1 : 0;
     });
-    return out.concat(rest);
+    sorted = { list: Apps.list, t: t, key: key, out: out.concat(rest) };
+    return sorted.out.slice();
   }
+  var sorted = null;
   function appById(id) {
     for (var i = 0; i < Apps.list.length; i++) if (Apps.list[i].id === id) return Apps.list[i];
     return null;
@@ -1276,7 +1314,7 @@
 
   /** Puts the apps in the two rows; called again when the list or the favourites change. */
   function fillHomeApps() {
-    if (!home.favs) return;
+    if (!home.favs || waiting) return;
     var favs = favSlots(), more = moreApps(favs, 5), i;
     // Every favourite in view: four are the design's 248px tiles, five and six share the same width, a step smaller each.
     var count = Math.max(FAV_SLOTS, favs.length), fw = (1064 - (count - 1) * 24) / count;
@@ -1397,9 +1435,12 @@
     if (TV) EXTRA_APPS.forEach(function (a) { if (!seen[a.id]) list.push(a); });
     var key = list.map(function (a) { return a.id + a.title; }).join('|');
     Apps.loaded = true;
-    if (key === Apps.key) return;
+    var ready = listed;
+    listed = null;
+    if (key === Apps.key) return void (ready && ready());
     Apps.key = key;
     Apps.list = list;
+    if (ready) homeIcons(ready);
     var had = allCount(), app = cur && cur._app, at = cur && cur._i;
     fillHomeApps();
     if (screen === home && app) {
@@ -1418,6 +1459,18 @@
         cur._focus();
       }
     }
+  }
+
+  /** Loads the icons Home will show, then calls ready: they appear with the first screen, not after it. */
+  function homeIcons(ready) {
+    var favs = favSlots(), ids = favs.concat(moreApps(favs, 5)), left = ids.length;
+    if (!left) return ready();
+    ids.forEach(function (a) {
+      var x = new Image();
+      x.onload = x.onerror = function () { if (--left === 0) ready(); };
+      x.src = 'icons/' + a.id + '.png';
+      Apps.early.push(x);
+    });
   }
 
   /** Puts Home in step with the live video: the panel or the strip and radio card, and its words. */
@@ -1589,7 +1642,8 @@
     var px = 46, over;
     do {
       px -= 2;
-      home.el.style.setProperty('--cell', px + 'px');
+      // On the times themselves: on Home, every element in it was styled again for each size.
+      home.cells.forEach(function (c) { c.tm.style.setProperty('--cell', px + 'px'); });
       over = home.cells.some(function (c) { return c.tm.scrollWidth > c.tm.clientWidth; });
     } while (over && px > 30);
   }
@@ -2185,7 +2239,9 @@
     }
     // One column for the times, so the words beside them line up.
     var widest = 120;
-    day.rows.forEach(function (r) { r.tm.style.minWidth = ''; widest = Math.max(widest, Math.ceil(r.tm.offsetWidth)); });
+    // All cleared, then all measured: one layout, not six.
+    day.rows.forEach(function (r) { r.tm.style.minWidth = ''; });
+    day.rows.forEach(function (r) { widest = Math.max(widest, Math.ceil(r.tm.offsetWidth)); });
     day.rows.forEach(function (r) { r.tm.style.minWidth = widest + 'px'; });
     var facing = S.facing;
     setText(day.roomLabel, t.roomButton(facing >= 0));
@@ -3371,7 +3427,6 @@
     show: function () {
       showSection(set.section);
       if (set.onNav) focusNav(); else if (set.section === NEWS_S) focusNews(); else focusRow(set.rowIndex);
-      refreshSettings();
       askRoot();
     },
     hide: function () { stopPreview(); set.editing = null; closeSize(); }
@@ -5143,7 +5198,7 @@
     } else if (screen === day) renderDay(force === true);
     else if (screen === dt) renderDayTimes();
     else if (screen === allv) renderAll();
-    watchTick(nowMs);
+    if (!waiting) watchTick(nowMs);
     if (!dream.on && !offv.on && Radio.wanted && screen !== now && nowMs - lastInput >= IDLE_MS) showDream();
   }
 
@@ -5194,6 +5249,7 @@
   /** The last key or pointer outside the call to prayer: the TV is in use, so it stays on after the call. */
   var usedAt = 0;
   function key(k) {
+    layOut();
     lastInput = Date.now();
     if (screen !== now) usedAt = lastInput;
     if (wake()) return;
@@ -5497,6 +5553,22 @@
     note('shift ' + kind + ' -> ' + new Date(nowMs + home.shift).toISOString());
   }
 
+  /** Home laid out and measured, once: when its fonts are in, or at once if a key or a launch comes before them. */
+  function layOut() {
+    if (!waiting) return;
+    waiting = false;
+    stage.style.display = '';
+    if (!home.arch) return;
+    fillHomeApps();
+    home.cells.forEach(function (c) { fitTag(c.tag); });
+    fitHome();
+    // The countdown's place was measured in the fallback's digits.
+    home.arch.head = null;
+    setArchFocused(home.archFocused);
+    // A card or a call that was due meanwhile.
+    tick();
+  }
+
   var NAMES = { left: KEY.LEFT, right: KEY.RIGHT, up: KEY.UP, down: KEY.DOWN, ok: KEY.OK, back: KEY.BACK };
   function describe(e) {
     if (!e) return '-';
@@ -5515,6 +5587,23 @@
     setTimeout(function () { next(0); }, 600);
   }
 
+  /**
+   * All apps, Today's prayers and Settings are built while Home rests, one at a time, so the first opening is as quick as
+   * the next ones. Never while someone is using the remote, nor behind another app; the day in detail (a whole screen's
+   * canvas) and the call still wait to be opened.
+   */
+  function prepare() {
+    var next = ['apps', 'day', 'settings'].filter(function (n) { return !screens[n].built; })[0];
+    Apps.early = [];
+    if (!next) return;
+    if (document.hidden || screen !== home || ch.on || home.card || Live.place >= 0 || Date.now() - lastInput < 2000) return void setTimeout(prepare, document.hidden ? 30000 : 2000);
+    var s = screens[next];
+    s.build();
+    s.built = true;
+    if (next === 'apps') fillAllApps();
+    setTimeout(prepare, 500);
+  }
+
   function memNote(why) {
     var m = window.performance && performance.memory;
     note(why + ': js heap ' + (m ? Math.round(m.usedJSHeapSize / 1048576) + '/' + Math.round(m.totalJSHeapSize / 1048576) + ' MB' : '?') +
@@ -5526,6 +5615,7 @@
   }
 
   document.addEventListener('webOSRelaunch', function (e) {
+    layOut();
     var p = ours((e && e.detail) || launchParams());
     if (!(p.call != null && p.call !== '') && PS.activate) PS.activate();
     if (!Object.keys(p).length) return goHome();
@@ -5572,12 +5662,20 @@
   // The first screen appears whole: the faces it uses load first (1.5 s at most; as the Home screen it opens at
   // every power-on, so it mustn't keep a blank screen longer), so no screen shows its shapes without its words.
   var revealed = false;
-  function reveal() { if (!revealed) { revealed = true; stage.style.opacity = ''; } }
+  function reveal() { if (!revealed) { revealed = true; layOut(); stage.style.opacity = ''; } }
+  loadApps();
+  // Until then Home, opened by itself, isn't laid out at all: it was laid out again for each font that came, and for each
+  // size its times were tried at, before anyone saw it. Other starts (a call, a list, a test) measure as they open.
+  waiting = !back && !Object.keys(first).length && !(FRESH && TV);
+  if (waiting) stage.style.display = 'none';
   stage.style.opacity = '0';
   try {
     var faces = ['400 26px Alexandria', '500 26px Alexandria', '600 26px Alexandria', '400 32px Amiri',
       rtl ? '700 88px Amiri' : '400 88px Marcellus'];
-    Promise.all(faces.map(function (f) { return document.fonts.load(f); })).then(reveal, reveal);
+    if (rtl && marcellusDigits()) faces.push('400 88px Marcellus');
+    var parts = faces.map(function (f) { return document.fonts.load(f); });
+    if (waiting && TV) parts.push(new Promise(function (ok) { listed = ok; }));
+    Promise.all(parts).then(reveal, reveal);
   } catch (e) { reveal(); }
   setTimeout(reveal, 1500);
 
@@ -5605,7 +5703,7 @@
     show('settings');
     openSize();
   }
-  loadApps();
+  setTimeout(prepare, 4000);
   // From the engine starting the page to the first screen built (scripts parsed, fonts not yet necessarily).
   var timing = window.performance && performance.timing;
   var readyMs = Date.now() - (timing && timing.navigationStart ? timing.navigationStart : started);

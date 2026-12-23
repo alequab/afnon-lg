@@ -323,7 +323,7 @@ app/                  the launcher (a webOS web app: index.html, js/, css/, font
 service/              its background service (Node): the adhan, reminders and spoken lines on time
 boot/90-afnon-launcher the boot script: permissions, icons, first on screen, updates, sounds, uninstalling
 tools/                install-tv.ps1, release.ps1, site.ps1, sweep.ps1 (many screens at once), serve.js (the preview),
-                      tv-shell.js (root shell over telnet), fetch-translation.ps1 (the verses in English)
+                      hijri-table.js (the Hijri table and its check), tv-shell.js (root shell over telnet), fetch-translation.ps1 (the verses in English)
 DESIGN.md             the design system and the checks before a UI change
 site/                 the website; docs/screenshots/ its images
 ```

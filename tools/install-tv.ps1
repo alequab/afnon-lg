@@ -23,7 +23,7 @@ if (-not $NoPackage) {
         New-Item -ItemType Directory -Force service\announce | Out-Null
         Copy-Item app\sounds\announce\*.wav service\announce\ -Force
     }
-    ares-package.cmd app service -o output --no-minify 2>&1 | Where-Object { $_ -match 'Create|Success|rror' }
+    ares-package.cmd app service -o output 2>&1 | Where-Object { $_ -match 'Create|Success|rror' }
     Pop-Location
 }
 $ipk = Get-ChildItem (Join-Path $root 'output\*.ipk') | Select-Object -First 1
