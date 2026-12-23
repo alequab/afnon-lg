@@ -14,6 +14,7 @@
 
 /* Day: Tokens.java. */
 :root {
+  --ts: 1;
   --lapis9: #0C1B33; --lapis8: #12264A; --lapis7: #1A3360; --side: #0A1730; --callbg: #081224;
   --gold: #D8B46A; --gold2: #F0D79C; --ink: #EFE7D6; --mist: #9FB0CC;
   --line: rgba(239,231,214,0.25); --line-faint: rgba(239,231,214,0.1); --line-mid: rgba(239,231,214,0.5);
@@ -72,7 +73,10 @@ body { background: var(--lapis9) var(--lattice); }
 .ltr { direction: ltr; unicode-bidi: isolate; }
 svg { display: block; overflow: visible; }
 
-/* Type */
+/*
+ * Type. --ts is the viewer's text size (Settings → Display → Screen and text size: 1, 1.08 or 1.15): every size
+ * under 60px takes it; the clock, the countdown and the names in the arch are read across the room already.
+ */
 .ui { font-family: Alexandria, sans-serif; }
 .disp { font-family: Amiri, serif; }
 [lang=en] .disp { font-family: Marcellus, serif; }
@@ -126,14 +130,14 @@ svg { display: block; overflow: visible; }
 .arch.near path.edge { stroke: var(--gold2); stroke-width: 6; }
 .verse { font-size: 32px; line-height: 1.55; direction: rtl; }
 .archinfo { width: 520px; display: flex; flex-direction: column; align-items: center; text-align: center; }
-.archinfo .lbl { font-size: 22px; line-height: 1.3; }
+.archinfo .lbl { font-size: calc(22px * var(--ts)); line-height: 1.3; }
 .archinfo .name { font-size: 88px; line-height: 1.15; color: var(--gold); white-space: nowrap; }
 .archinfo .count { font-size: 150px; line-height: 1; height: 150px; color: var(--ink); white-space: nowrap; contain: layout paint; }
 .archinfo .count.h { font-size: 120px; line-height: 150px; }
 /* In Marcellus the countdown spans the column from a start renderCountdown sets, so it never re-centres. */
 [lang=en] .archinfo .count, .latn .archinfo .count { align-self: stretch; text-align: left; }
 .archinfo .sub { color: var(--mist); }
-.archfoot { border-radius: 36px; border: 2px solid var(--gold60); background: transparent; display: flex; align-items: center; justify-content: center; font-size: 26px; }
+.archfoot { border-radius: 36px; border: 2px solid var(--gold60); background: transparent; display: flex; align-items: center; justify-content: center; font-size: calc(26px * var(--ts)); }
 .archfoot::after { border-radius: 46px; }
 .archfoot svg { width: 30px; height: 30px; }
 [dir=rtl] .archfoot svg { margin-left: 14px; margin-right: 0; }
@@ -143,15 +147,15 @@ svg { display: block; overflow: visible; }
 .clock { font-size: 96px; line-height: 1; white-space: nowrap; }
 .clock .m { font-size: 0.4em; }
 .cell { position: absolute; box-sizing: border-box; height: 146px; padding: 16px 20px; border-radius: 14px; background: var(--lapis8); display: flex; flex-direction: column; }
-.cell .tag { flex: 1; font-size: 20px; }
-.cell .nm { font-size: 26px; line-height: 1.1; white-space: nowrap; }
-.cell .tm { font-size: 34px; line-height: 1.1; white-space: nowrap; }
+.cell .tag { flex: none; min-height: 1.3em; line-height: 1.3; font-size: calc(20px * var(--ts)); }
+.cell .nm { font-size: calc(26px * var(--ts)); line-height: 1.2; white-space: nowrap; }
+/* The largest size (30 to 44px) at which the widest of the six times fits its cell (fitCells in app.js). */
+.cell .tm { margin-top: auto; font-size: var(--cell, 34px); line-height: 1.1; white-space: nowrap; }
 /* ص/م at 20px: nothing under the 20px floor (DESIGN.md). */
-.cell .tm .m { font-size: 20px; }
+.cell .tm .m { font-size: calc(20px * var(--ts)); }
 /* Night gold (#84703F) is 3.8-4.1:1, enough for large text only: the small gold words take the night Dawn Gold
    (#93835C, 4.9-5.3:1). */
 html.night .cell.next .tag, html.night .cell.next .tm .m, html.night .preview .m { color: var(--gold2); }
-[lang=en].h12 .cell .tm { font-size: 30px; }
 .cell.past { background: var(--past); color: var(--mist); }
 .cell.next { background: transparent; color: var(--gold); border: 3px solid var(--gold); padding: 13px 17px; }
 .cell.now { background: var(--now-bg); color: var(--now-fg); }
@@ -160,7 +164,7 @@ html.night .cell.next .tag, html.night .cell.next .tm .m, html.night .preview .m
 .gear { width: 72px; height: 72px; border-radius: 36px; border: 2px solid var(--line); background: var(--lapis8); display: flex; align-items: center; justify-content: center; }
 .gear::after { border-radius: 46px; }
 .gear svg { width: 34px; height: 34px; }
-.hints { white-space: nowrap; font-size: 22px; color: var(--mist); }
+.hints { white-space: nowrap; font-size: calc(22px * var(--ts)); color: var(--mist); }
 [dir=rtl] .hints span + span { margin-right: 40px; }
 [dir=ltr] .hints span + span { margin-left: 40px; }
 .hints span:first-child { margin: 0; }
@@ -184,13 +188,13 @@ html.night .cell.next .tag, html.night .cell.next .tm .m, html.night .preview .m
 .radio.pop .btns { display: flex; flex-wrap: nowrap; }
 .radio.pop .rbtn { flex: none; padding: 0 24px 0 20px; }
 .radio .plbl { display: inline-block; min-width: 3.4em; }
-.radio .title { font-size: 48px; line-height: 1.15; }
-.radio .status { font-size: 24px; color: var(--gold); }
-.radio .lbl { font-size: 20px; color: var(--mist); }
+.radio .title { font-size: calc(48px * var(--ts)); line-height: 1.15; }
+.radio .status { font-size: calc(24px * var(--ts)); color: var(--gold); }
+.radio .lbl { font-size: calc(20px * var(--ts)); color: var(--mist); }
 .radio .words { margin: 0 28px; flex: 1; min-width: 0; }
 .radio .btns { margin-top: 26px; height: 68px; position: relative; }
-.radio .note { margin-top: 20px; font-size: 20px; color: var(--mist); }
-.rbtn { position: relative; display: inline-flex; align-items: center; height: 68px; box-sizing: border-box; padding: 0 32px 0 28px; border-radius: 34px; background: var(--lapis9); border: 2px solid var(--line); font-size: 24px; vertical-align: top; }
+.radio .note { margin-top: 20px; font-size: calc(20px * var(--ts)); color: var(--mist); }
+.rbtn { position: relative; display: inline-flex; align-items: center; height: 68px; box-sizing: border-box; padding: 0 32px 0 28px; border-radius: 34px; background: var(--lapis9); border: 2px solid var(--line); font-size: calc(24px * var(--ts)); vertical-align: top; }
 .rbtn::after { border-radius: 44px; }
 .rbtn svg { width: 26px; height: 26px; }
 .rbtn .gap { width: 12px; }
@@ -198,18 +202,25 @@ html.night .cell.next .tag, html.night .cell.next .tm .m, html.night .preview .m
 [dir=ltr] .rbtn + .rbtn { margin-left: 16px; }
 
 /* Home's favourites and More rows (MainActivity): a label over each, tiles in lapis, focus as everywhere. */
-.rowlbl { font-size: 22px; color: var(--mist); }
+.rowlbl { font-size: calc(22px * var(--ts)); color: var(--mist); }
 .favtile, .moretile { border-radius: 18px; background: var(--lapis8); display: flex; flex-direction: column; }
 .favtile::after, .moretile::after { border-radius: 28px; }
 .favtile { padding: 22px 24px; }
-.favtile .nm { margin-top: auto; font-size: 30px; font-weight: 500; line-height: 1.25; }
-[lang=en] .favtile .nm { font-size: 28px; }
+.favtile .nm { margin-top: auto; font-size: calc(30px * var(--ts)); font-weight: 500; line-height: 1.25; }
+[lang=en] .favtile .nm { font-size: calc(28px * var(--ts)); }
 /* 112px tall: a 28px icon over two lines of name (14 + 28 + 2 × 26 + 14). */
 .moretile { padding: 14px 14px; }
-.moretile .nm { margin-top: auto; font-size: 20px; line-height: 1.3; max-height: 52px; overflow: hidden; padding-bottom: 4px; margin-bottom: -4px; }
-/* All apps: a dashed outline, the label over the count. */
-.moretile.alltile { background: transparent; border: 2px dashed var(--line-mid); white-space: pre-line; padding: 16px 12px; }
-.moretile.alltile .nm { max-height: none; font-size: 21px; }
+.moretile .nm { margin-top: auto; font-size: calc(20px * var(--ts)); line-height: 1.3; max-height: 52px; overflow: hidden; padding-bottom: 4px; margin-bottom: -4px; }
+/* All apps: a tile like the others, a grid and how many there are over its name. */
+.moretile.alltile .atop { display: flex; align-items: center; justify-content: space-between; height: 28px; font-size: calc(22px * var(--ts)); color: var(--mist); }
+.moretile.alltile.f .atop { color: inherit; }
+.moretile.alltile { padding: 14px; }
+.moretile.alltile .nm { white-space: nowrap; font-size: calc(20px * var(--ts)); }
+/* The round header buttons say their name under them while they have the focus. */
+.gname { position: absolute; top: 80px; white-space: nowrap; font-size: calc(20px * var(--ts)); line-height: 1.3; color: var(--ink); opacity: 0; pointer-events: none; }
+[dir=rtl] .gname { left: 0; }
+[dir=ltr] .gname { right: 0; }
+.gear.f .gname, .iconly.f .gname { opacity: 1; }
 #home.living .approw { display: none; }
 /* Until the TV's clock is set (after a power cut): no clock, dates or prayer times, which would be wrong. */
 #home.notime .when, #home.notime .cell { visibility: hidden; }
@@ -218,19 +229,19 @@ html.night .cell.next .tag, html.night .cell.next .tm .m, html.night .preview .m
 .appicon { flex: none; display: flex; align-items: center; justify-content: center; }
 .appicon img { width: 100%; height: 100%; object-fit: contain; }
 .appicon.mono { border-radius: 12px; background: var(--lapis7); color: var(--ink); font-weight: 600; font-size: 0.6em; }
-.favtile .appicon.mono { font-size: 26px; }
-.moretile .appicon.mono, .alltile .appicon.mono { font-size: 20px; border-radius: 8px; }
+.favtile .appicon.mono { font-size: calc(26px * var(--ts)); }
+.moretile .appicon.mono, .alltile .appicon.mono { font-size: calc(20px * var(--ts)); border-radius: 8px; }
 .t.f .appicon.mono { background: var(--lapis9); }
 html.night .appicon img { filter: brightness(0.6) sepia(0.25); }
 
 /* All apps (AllAppsActivity) */
 .allhead .dispb { font-size: 64px; line-height: 72px; }
-.allhead .count { font-size: 26px; }
+.allhead .count { font-size: calc(26px * var(--ts)); }
 [dir=rtl] .allhead .count { margin-right: 28px; }
 [dir=ltr] .allhead .count { margin-left: 28px; }
 .chip { height: 72px; padding: 0 28px; border-color: var(--gold); color: var(--gold); white-space: nowrap; }
-.chip .lbl { font-size: 26px; margin: 0 16px; }
-.chip .tm { font-size: 32px; color: var(--ink); }
+.chip .lbl { font-size: calc(26px * var(--ts)); margin: 0 16px; }
+.chip .tm { font-size: calc(32px * var(--ts)); color: var(--ink); }
 .chip.f .tm { color: inherit; }
 .allview { overflow: hidden; }
 .allgrid { position: absolute; top: 0; left: 0; width: 100%; transition: transform 200ms ease; }
@@ -241,14 +252,14 @@ html.night .appicon img { filter: brightness(0.6) sepia(0.25); }
 .alltile.f .top .appicon { background: var(--lapis9); }
 .alltile .star { color: var(--gold); }
 .alltile.f .star { color: inherit; }
-.alltile .nm { margin-top: auto; font-size: 26px; font-weight: 500; }
+.alltile .nm { margin-top: auto; font-size: calc(26px * var(--ts)); font-weight: 500; }
 .infobar { box-sizing: border-box; padding: 24px 32px; border-radius: 18px; background: var(--lapis8); display: flex; align-items: center; }
 .infobar .who { flex: 1; min-width: 0; }
-.infobar .name { font-size: 30px; font-weight: 500; }
-.infobar .note { font-size: 22px; margin-top: 6px; }
+.infobar .name { font-size: calc(30px * var(--ts)); font-weight: 500; }
+.infobar .note { font-size: calc(22px * var(--ts)); margin-top: 6px; }
 
 /* Live from Makkah and Madinah: the header pill, and the panel and its bar in the strip's and radio card's place. */
-.livepill { height: 72px; padding: 0 28px 0 24px; font-size: 24px; white-space: nowrap; }
+.livepill { height: 72px; padding: 0 28px 0 24px; font-size: calc(24px * var(--ts)); white-space: nowrap; }
 .livepill::after { border-radius: 46px; }
 .livepill svg { width: 30px; height: 30px; }
 .livepill .gap { width: 12px; }
@@ -258,12 +269,12 @@ html.night .appicon img { filter: brightness(0.6) sepia(0.25); }
 #home.living .cell { display: none; }
 .livepanel { border-radius: 24px; overflow: hidden; background: #000; border: 2px solid var(--gold60); box-sizing: border-box; }
 .livepanel video { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; }
-.livepanel .msg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 30px; color: var(--mist); }
+.livepanel .msg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: calc(30px * var(--ts)); color: var(--mist); }
 .livepanel.full { z-index: 1; top: 0 !important; left: 0 !important; right: 0 !important; width: 1920px !important; height: 1080px !important; border: 0; border-radius: 0; }
-.fullhint { position: absolute; left: 0; right: 0; bottom: 48px; text-align: center; font-size: 26px; color: #fff; text-shadow: 0 2px 8px #000; opacity: 0; transition: opacity 400ms; pointer-events: none; }
+.fullhint { position: absolute; left: 0; right: 0; bottom: 48px; text-align: center; font-size: calc(26px * var(--ts)); color: #fff; text-shadow: 0 2px 8px #000; opacity: 0; transition: opacity 400ms; pointer-events: none; }
 .fullhint.on { opacity: 1; }
-.livebar .words { flex: 1; min-width: 0; font-size: 24px; color: var(--gold); }
-.livebar .rbtn { height: 60px; font-size: 22px; flex: none; }
+.livebar .words { flex: 1; min-width: 0; font-size: calc(24px * var(--ts)); color: var(--gold); }
+.livebar .rbtn { height: 60px; font-size: calc(22px * var(--ts)); flex: none; }
 .livebar .rbtn svg { width: 24px; height: 24px; }
 
 /* Radio bars: rest as steps; playing, they breathe (scaleY only). */
@@ -280,9 +291,9 @@ html.night .appicon img { filter: brightness(0.6) sepia(0.25); }
 /* Reminder card (Home, mode "approach"). */
 /* Over the live video in full (1) too: it holds the keys. */
 .card { z-index: 3; box-sizing: border-box; width: 680px; padding: 32px 36px; border-radius: 24px; background: var(--card-bg); border: 6px solid var(--card-line); color: var(--card-fg); }
-.card .lbl { font-size: 20px; color: var(--card-lbl); }
-.card .title { font-size: 52px; line-height: 1.15; }
-.card .sub { font-size: 24px; color: var(--card-sub); margin-top: 6px; }
+.card .lbl { font-size: calc(20px * var(--ts)); color: var(--card-lbl); }
+.card .title { font-size: calc(52px * var(--ts)); line-height: 1.15; }
+.card .sub { font-size: calc(24px * var(--ts)); color: var(--card-sub); margin-top: 6px; }
 .card .btns { margin-top: 24px; height: 68px; }
 /* The fasting card: icon and words in a row, the day among its days as dots, the hadith, then the date and suhoor. */
 .fastcard .frow { display: flex; align-items: center; }
@@ -290,27 +301,27 @@ html.night .appicon img { filter: brightness(0.6) sepia(0.25); }
 .fastcard .fwords { flex: 1; min-width: 0; }
 [dir=rtl] .fastcard .fwords { margin-right: 24px; }
 [dir=ltr] .fastcard .fwords { margin-left: 24px; }
-.fastcard .title { font-size: 46px; margin-top: 4px; }
+.fastcard .title { font-size: calc(46px * var(--ts)); margin-top: 4px; }
 [dir=rtl] .fastcard .title { margin-top: 20px; line-height: 1.25; }
-[dir=ltr] .fastcard .title { font-size: 40px; }
-.fastcard.quiet .title { font-size: 38px; }
+[dir=ltr] .fastcard .title { font-size: calc(40px * var(--ts)); }
+.fastcard.quiet .title { font-size: calc(38px * var(--ts)); }
 .fdots { display: flex; margin-top: 10px; }
 .fdots i { display: block; width: 12px; height: 12px; border-radius: 6px; box-sizing: border-box; border: 2px solid var(--card-btn-line); }
 .fdots i.on { background: var(--card-fg); border-color: var(--card-fg); }
 [dir=rtl] .fdots i + i { margin-right: 8px; }
 [dir=ltr] .fdots i + i { margin-left: 8px; }
 .frule { height: 1px; background: var(--card-btn-line); margin-top: 20px; }
-.fquote { margin-top: 14px; font-size: 22px; line-height: 1.5; }
-[dir=rtl] .fquote { font-family: Amiri, serif; font-size: 30px; }
-.fsrc { margin-top: 4px; font-size: 20px; color: var(--card-sub); }
-.fboth { margin-top: 10px; font-size: 22px; color: var(--card-lbl); }
-.fbothsrc { font-size: 20px; color: var(--card-sub); }
-.flast { display: flex; align-items: center; margin-top: 16px; font-size: 22px; }
+.fquote { margin-top: 14px; font-size: calc(22px * var(--ts)); line-height: 1.5; }
+[dir=rtl] .fquote { font-family: Amiri, serif; font-size: calc(30px * var(--ts)); }
+.fsrc { margin-top: 4px; font-size: calc(20px * var(--ts)); color: var(--card-sub); }
+.fboth { margin-top: 10px; font-size: calc(22px * var(--ts)); color: var(--card-lbl); }
+.fbothsrc { font-size: calc(20px * var(--ts)); color: var(--card-sub); }
+.flast { display: flex; align-items: center; margin-top: 16px; font-size: calc(22px * var(--ts)); }
 .flast .fdate { flex: 1; color: var(--card-sub); }
 .flast .fpill { padding: 6px 18px; border-radius: 999px; border: 2px solid var(--card-btn-line); }
 /* Arafah, the day of the year, has the gold border. */
 .fastcard.arafah { border-color: var(--gold); }
-.cbtn { position: relative; display: inline-flex; align-items: center; height: 68px; box-sizing: border-box; padding: 0 32px; border-radius: 34px; font-size: 24px; vertical-align: top; }
+.cbtn { position: relative; display: inline-flex; align-items: center; height: 68px; box-sizing: border-box; padding: 0 32px; border-radius: 34px; font-size: calc(24px * var(--ts)); vertical-align: top; }
 .cbtn::after { border-radius: 44px; }
 .cbtn.fill { background: var(--lapis9); color: var(--ink); }
 .cbtn.line { border: 2px solid var(--card-btn-line); color: var(--card-fg); }
@@ -323,11 +334,11 @@ html.night .appicon img { filter: brightness(0.6) sepia(0.25); }
 .dayrow::after { border-radius: 26px; }
 .dayrow.past { background: var(--past); color: var(--mist); }
 .dayrow.now { background: var(--now-bg); color: var(--now-fg); }
-.dayrow .nm { flex: 1; font-size: 32px; }
+.dayrow .nm { flex: 1; font-size: calc(32px * var(--ts)); }
 .dayrow.now .nm, .dayrow.f .nm { font-weight: 600; }
-.dayrow .st { font-size: 22px; opacity: 0.85; margin: 0 20px; white-space: nowrap; }
+.dayrow .st { font-size: calc(22px * var(--ts)); opacity: 0.85; margin: 0 20px; white-space: nowrap; }
 html.night .dayrow .st { opacity: 1; }
-.dayrow .tm { font-size: 40px; min-width: 120px; white-space: nowrap; text-align: end; }
+.dayrow .tm { font-size: calc(40px * var(--ts)); min-width: 120px; white-space: nowrap; text-align: end; }
 [dir=rtl] .dayrow .tm { text-align: left; }
 [dir=ltr] .dayrow .tm { text-align: right; }
 .dayrow .bell { width: 56px; height: 56px; border-radius: 28px; display: flex; align-items: center; justify-content: center; box-sizing: border-box; }
@@ -340,13 +351,13 @@ html.night .dayrow .st { opacity: 1; }
 .dayrow.now .bell.off { color: var(--now-fg); }
 .dayrow.f .bell.off { color: var(--focus-fg); }
 .qpanel { box-sizing: border-box; width: 400px; height: 698px; padding: 28px 32px; border-radius: 24px; background: var(--lapis8); display: flex; flex-direction: column; align-items: center; text-align: center; }
-.qpanel .lbl { align-self: stretch; font-size: 22px; color: var(--mist); }
+.qpanel .lbl { align-self: stretch; font-size: calc(22px * var(--ts)); color: var(--mist); }
 [dir=rtl] .qpanel .lbl { text-align: right; }
 [dir=ltr] .qpanel .lbl { text-align: left; }
 .qpanel .deg { font-size: 64px; line-height: 1; color: var(--gold); margin-top: 14px; }
-.qpanel .dir { font-size: 24px; margin-top: 14px; }
-.qpanel .hint { font-size: 20px; line-height: 1.4; color: var(--mist); margin-top: 14px; }
-.roombtn { border-radius: 32px; background: var(--lapis7); display: flex; align-items: center; justify-content: center; font-size: 22px; }
+.qpanel .dir { font-size: calc(24px * var(--ts)); margin-top: 14px; }
+.qpanel .hint { font-size: calc(20px * var(--ts)); line-height: 1.4; color: var(--mist); margin-top: 14px; }
+.roombtn { border-radius: 32px; background: var(--lapis7); display: flex; align-items: center; justify-content: center; font-size: calc(22px * var(--ts)); }
 .roombtn::after { border-radius: 42px; }
 .dial .ring { fill: var(--lapis9); stroke: var(--line); stroke-width: 2; }
 .dial .ring2 { fill: none; stroke: var(--line-faint); stroke-width: 1.5; }
@@ -365,36 +376,36 @@ html.night .dayrow .st { opacity: 1; }
 /* ---------------------------------------------------------------- Settings */
 #settings { background: var(--lapis9); }
 .side { position: absolute; top: 0; width: 560px; height: 1080px; background: var(--side); }
-.nav { width: 424px; height: 76px; border-radius: 14px; padding: 0 24px; display: flex; align-items: center; font-size: 26px; color: var(--mist); border: 2px solid transparent; }
+.nav { width: 424px; height: 76px; border-radius: 14px; padding: 0 24px; display: flex; align-items: center; font-size: calc(26px * var(--ts)); color: var(--mist); border: 2px solid transparent; }
 .nav::after { border-radius: 24px; }
 .nav.open { background: var(--lapis8); border-color: var(--gold); color: var(--ink); }
 .srow { width: 1184px; height: 88px; border-radius: 16px; background: var(--lapis8); padding: 0 28px; display: flex; align-items: center; }
 .srow::after { border-radius: 26px; }
 .srow .words { flex: 1; min-width: 0; }
-.srow .lb { font-size: 26px; font-weight: 500; line-height: 1.25; }
-.srow .hp { padding: 0.15em 0 0.3em; margin: -0.15em 0 -0.3em; font-size: 20px; line-height: 1.35; opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srow .lb { font-size: calc(26px * var(--ts)); font-weight: 500; line-height: 1.25; }
+.srow .hp { padding: 0.15em 0 0.3em; margin: -0.15em 0 -0.3em; font-size: calc(20px * var(--ts)); line-height: 1.35; opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .srow .ctl { display: flex; align-items: center; flex: none; }
 /* Night's ink is already dim: at 75% the help fell to 3.45:1 (4.5 is the floor for small words). */
 html.night .srow .hp { opacity: 0.93; }
 [dir=rtl] .srow .ctl { margin-right: 24px; }
 [dir=ltr] .srow .ctl { margin-left: 24px; }
-.srow .val { font-size: 24px; white-space: nowrap; }
+.srow .val { font-size: calc(24px * var(--ts)); white-space: nowrap; }
 .srow .chev { width: 22px; height: 22px; margin: 0 0 0 12px; }
 [dir=rtl] .srow .chev { margin: 0 12px 0 0; }
 .seg { display: flex; padding: 6px; border-radius: 30px; background: var(--lapis9); }
 .srow.f .seg { background: var(--seg-focus); }
-.seg span { display: flex; align-items: center; height: 52px; padding: 0 24px; border-radius: 26px; font-size: 22px; color: var(--mist); box-sizing: border-box; white-space: nowrap; }
+.seg span { display: flex; align-items: center; height: 52px; padding: 0 24px; border-radius: 26px; font-size: calc(22px * var(--ts)); color: var(--mist); box-sizing: border-box; white-space: nowrap; }
 .srow.f .seg span { color: var(--focus-fg); }
 [dir=rtl] .seg span + span { margin-right: 6px; }
 [dir=ltr] .seg span + span { margin-left: 6px; }
 .seg span.on { background: var(--now-bg); color: var(--now-fg); }
 .srow.f .seg span.on { background: var(--lapis9); color: var(--ink); border: 3px solid var(--ink); padding: 0 21px; }
-.step { width: 48px; height: 48px; border-radius: 24px; background: var(--lapis7); color: var(--ink); display: flex; align-items: center; justify-content: center; font-size: 26px; }
-.stepv { min-width: 150px; text-align: center; font-size: 26px; margin: 0 18px; }
+.step { width: 48px; height: 48px; border-radius: 24px; background: var(--lapis7); color: var(--ink); display: flex; align-items: center; justify-content: center; font-size: calc(26px * var(--ts)); }
+.stepv { min-width: 150px; text-align: center; font-size: calc(26px * var(--ts)); margin: 0 18px; }
 /* A row being edited (OK on a choice or a stepper): a lapis ring round its control on the gold row. */
 .ctl.editing { border-radius: 34px; box-shadow: 0 0 0 3px var(--lapis9); padding: 6px; margin-top: -6px; margin-bottom: -6px; }
 /* ✓ Saved on Settings' hint line, for 2 s after a change. */
-.saved { font-size: 22px; font-weight: 500; color: var(--gold); opacity: 0; transition: opacity 200ms; white-space: nowrap; }
+.saved { font-size: calc(22px * var(--ts)); font-weight: 500; color: var(--gold); opacity: 0; transition: opacity 200ms; white-space: nowrap; }
 .saved.on { opacity: 1; }
 .sw { position: relative; width: 88px; height: 48px; border-radius: 24px; background: var(--lapis7); }
 .sw i { position: absolute; top: 6px; width: 36px; height: 36px; border-radius: 18px; background: var(--mist); transition: transform 120ms cubic-bezier(.2,.8,.2,1); }
@@ -410,18 +421,18 @@ html.night .srow .hp { opacity: 0.93; }
 /* What's new: a read-only page in the rows' place; a soft gold outline while it has focus. */
 .news { box-sizing: border-box; padding: 28px 36px; border-radius: 16px; background: var(--lapis8); border: 2px solid transparent; overflow: hidden; scroll-behavior: smooth; }
 .news.f { border-color: var(--gold60); }
-.news .nhead { font-size: 26px; font-weight: 500; line-height: 1.3; }
+.news .nhead { font-size: calc(26px * var(--ts)); font-weight: 500; line-height: 1.3; }
 .news .nhead ~ .nhead { margin-top: 28px; }
-.news .nline { font-size: 24px; line-height: 1.4; margin-top: 10px; }
+.news .nline { font-size: calc(24px * var(--ts)); line-height: 1.4; margin-top: 10px; }
 .preview { box-sizing: border-box; width: 424px; height: 124px; padding: 20px 24px; border-radius: 16px; background: var(--lapis8); }
-.preview .m { font-size: 20px; }
+.preview .m { font-size: calc(20px * var(--ts)); }
 
 /* The list chooser. */
 .chooser { width: 900px; padding: 40px 48px 32px; }
-.chooser .head { font-size: 44px; line-height: 1.2; color: var(--gold); }
+.chooser .head { font-size: calc(44px * var(--ts)); line-height: 1.2; color: var(--gold); }
 .chooser .view { position: relative; margin: 10px -10px 0; padding: 10px; overflow: hidden; }
 .chooser .list { position: relative; transition: transform 160ms cubic-bezier(.2,.8,.2,1); }
-.item { position: relative; height: 68px; border-radius: 14px; padding: 0 24px; display: flex; align-items: center; font-size: 26px; margin-bottom: 6px; }
+.item { position: relative; height: 68px; border-radius: 14px; padding: 0 24px; display: flex; align-items: center; font-size: calc(26px * var(--ts)); margin-bottom: 6px; }
 /* The ring sits in the 6px gap, and the focused item above its neighbours, so a chosen item below never covers it. */
 .item::after { border-radius: 20px; top: -5px; left: -5px; right: -5px; bottom: -5px; }
 .item.f { z-index: 1; }
@@ -439,7 +450,7 @@ html.night .srow .hp { opacity: 0.93; }
 /* ScreenOffActivity: bars and the note, centred, fading after 6 s. */
 .offcol { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity 1500ms linear; }
 .offcol .bars { color: var(--dream-dim); }
-.offnote { margin-top: 20px; font-size: 24px; line-height: 1.5; color: var(--dream-ink); text-align: center; white-space: pre-line; }
+.offnote { margin-top: 20px; font-size: calc(24px * var(--ts)); line-height: 1.5; color: var(--dream-ink); text-align: center; white-space: pre-line; }
 .offnote.ask { color: var(--dream-next); }
 /* AfnonDream: a 440×640 group pinned to the physical top-left and moved by transform; ink, dim and next. */
 .dgroup { position: absolute; top: 0; left: 0; width: 440px; height: 640px; transform-origin: 0 0; transition: opacity 800ms ease; will-change: transform, opacity; }
@@ -452,39 +463,54 @@ html.night .srow .hp { opacity: 0.93; }
 .dcol.fast .drow { margin-top: 14px; }
 .dclock { font-size: 128px; line-height: 1; color: var(--dream-ink); white-space: nowrap; }
 .dclock .m { font-size: 0.35em; }
-.ddate { margin-top: 10px; font-size: 24px; color: var(--dream-dim); }
-.dfast { margin-top: 14px; font-size: 22px; line-height: 1.4; text-align: center; white-space: nowrap; color: var(--dream-next); }
+.ddate { margin-top: 10px; font-size: calc(24px * var(--ts)); color: var(--dream-dim); }
+.dfast { margin-top: 14px; font-size: calc(22px * var(--ts)); line-height: 1.4; text-align: center; white-space: nowrap; color: var(--dream-next); }
 .dfrow { display: flex; align-items: center; justify-content: center; }
 [dir=rtl] .dfrow svg { margin-left: 10px; }
 [dir=ltr] .dfrow svg { margin-right: 10px; }
 .dsuhoor { margin-top: 6px; color: var(--dream-dim); }
 .drule { width: 80px; height: 1px; margin: 28px 0 18px; background: var(--dream-line); }
-.dnext { margin-top: 10px; font-size: 28px; color: var(--dream-next); white-space: nowrap; }
-.dleft { margin-top: 10px; font-size: 24px; color: var(--dream-dim); }
+.dnext { margin-top: 10px; font-size: calc(28px * var(--ts)); color: var(--dream-next); white-space: nowrap; }
+.dleft { margin-top: 10px; font-size: calc(24px * var(--ts)); color: var(--dream-dim); }
 .drow { margin-top: 22px; display: flex; align-items: center; }
 .drow .bars { color: var(--dream-next); }
-.dradio { font-size: 22px; color: var(--dream-dim); white-space: nowrap; }
+.dradio { font-size: calc(22px * var(--ts)); color: var(--dream-dim); white-space: nowrap; }
 [dir=rtl] .dradio { margin-right: 12px; }
 [dir=ltr] .dradio { margin-left: 12px; }
 
 /* ---------------------------------------------------------------- the call (NowActivity) */
 #now { background: var(--callbg); }
 #now .col { position: absolute; width: 640px; align-items: center; text-align: center; }
-#now .verse2 { font-size: 54px; line-height: 1.4; color: var(--gold); direction: rtl; }
-#now .lbl { font-size: 22px; color: var(--mist); margin-top: 32px; }
+#now .verse2 { font-size: calc(54px * var(--ts)); line-height: 1.4; color: var(--gold); direction: rtl; }
+#now .lbl { font-size: calc(22px * var(--ts)); color: var(--mist); margin-top: 32px; }
 #now .name { font-size: 128px; line-height: 1.1; white-space: nowrap; }
 #now .when { font-size: 64px; line-height: 1.2; color: var(--gold); white-space: nowrap; }
 #now .when .m { font-size: 0.5em; }
-.callbtn { position: relative; width: 420px; height: 76px; border-radius: 38px; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 500; box-sizing: border-box; }
+.callbtn { position: relative; width: 420px; height: 76px; border-radius: 38px; display: flex; align-items: center; justify-content: center; font-size: calc(28px * var(--ts)); font-weight: 500; box-sizing: border-box; }
 .callbtn::after { border-radius: 48px; }
 .callbtn.a { background: var(--lapis8); border: 2px solid var(--line); margin-top: 36px; }
 .callbtn.b { border: 2px solid var(--line); margin-top: 18px; }
-#now .hint { font-size: 22px; color: var(--mist); margin-top: 20px; }
+#now .hint { font-size: calc(22px * var(--ts)); color: var(--mist); margin-top: 20px; }
+
+/* Settings → Display → Screen and text size: three lines of choices beside Home's own lines at the size chosen. */
+.sizep { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; background: var(--lapis9); z-index: 1; }
+.szline { box-sizing: border-box; width: 860px; height: 196px; padding: 20px 28px; border-radius: 16px; }
+.szline.f { background: var(--lapis8); }
+.szline .lb { font-size: 28px; font-weight: 500; }
+.szline .hp { font-size: 20px; color: var(--mist); margin-top: 4px; }
+.szline .chs { display: flex; margin-top: 16px; }
+.szline .chs span { padding: 8px 22px; border-radius: 26px; font-size: 24px; color: var(--mist); white-space: nowrap; }
+.szline .chs span.on { background: var(--lapis7); color: var(--ink); }
+.szline.f .chs span.on { background: var(--focus-bg); color: var(--focus-fg); }
+.szcard { box-sizing: border-box; width: 824px; padding: 32px 36px; border-radius: 16px; background: var(--side); border: 2px solid var(--line-faint); }
+/* A new version's card: its lines, then how the install goes. */
+.updcard .uline { font-size: calc(24px * var(--ts)); line-height: 1.4; margin-top: 10px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.updcard .ustate { font-size: calc(24px * var(--ts)); margin-top: 18px; color: var(--card-sub); }
 
 /* Home's fasting chip on the Gregorian date's line (DESIGN.md's chip): lapis fill, a soft outline and plaster words;
    unread, a 3px gold outline and gold words until it is opened. Never a gold fill at rest: that is focus. */
 #home .gline { white-space: nowrap; }
-.fchip { position: relative; display: inline-flex; vertical-align: middle; align-items: center; height: 48px; padding: 0 26px 0 22px; border-radius: 24px; border: 2px solid var(--line); background: var(--lapis8); font-size: 24px; color: var(--ink); white-space: nowrap; }
+.fchip { position: relative; display: inline-flex; vertical-align: middle; align-items: center; height: 48px; padding: 0 26px 0 22px; border-radius: 24px; border: 2px solid var(--line); background: var(--lapis8); font-size: calc(24px * var(--ts)); color: var(--ink); white-space: nowrap; }
 [dir=rtl] .fchip { margin-right: 28px; padding: 0 22px 0 26px; }
 [dir=ltr] .fchip { margin-left: 28px; }
 .fchip::after { border-radius: 30px; }

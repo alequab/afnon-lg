@@ -1,5 +1,37 @@
 # Changelog
 
+## [Unreleased]
+
+From Afnon's `day-times` branch (alequab's fork: 22c5bb4, 19d7fae, 6d5fecd, ca2e5ae, 7eb186a, 2f76799, 4c7e095, 54302de,
+c991195, 46ec7de) and its cities and Moroccan method.
+
+### Added
+- Home counts the days to Ramadan from 1 Rajab, on the arch's second line («رمضان بعد 46 يومًا»).
+- Settings → Reminders → Turn the TV on for the adhan: the prayers picked turn the TV on from standby a minute before
+  their call, and it goes back to standby after it unless someone used the TV. Off by default. It sets LG's own On Timer
+  (through the boot script), at the TV's current volume; a timer the user set themselves is left alone.
+- Settings → Display → Screen and text size: the screen's size (read from the TV's model), the seat's distance and the
+  text size they suggest (100, 108 or 115%), beside a preview of Home. Offered once on the very first start.
+- Settings → Updates: check and install, update by itself or only when chosen, and a test channel (pre-releases). Home
+  shows a chip for a new version; its card says what is new, with Update now and Later.
+- 53 cities, now 245 in 45 countries: 44 in Morocco, eight more in Canada, and Copenhagen. Morocco's Ministry of Habous
+  as a calculation method (the same minutes as Afnon's Habous.java on all 63,360 times compared). Time zones as of IANA
+  tzdb 2026f: Alberta, Manitoba and British Columbia no longer change their clocks, and Morocco is on GMT.
+- Oman's Quran radio.
+- A minute after the launcher opens with the TV's clock still not set, Home says what is paused and opens the TV's
+  settings. The service schedules nothing until it is set.
+
+### Changed
+- New versions no longer install by themselves unless Settings → Updates says so. The boot script takes over from its
+  old version at once after an update, without a restart.
+- The live video connects again by itself after 2, 5 and 10 s, then OK tries again.
+- Home: prayer times up to 44px (was 34), each prayer's name beside its tag, bigger favourites' icons, All apps a tile
+  like the others, and names under the round header buttons.
+
+### Fixed
+- The language could change by itself: when the TV opened the launcher it passed its own `locale` object, which was
+  saved as the language. Only the launcher's own words are read now, and a damaged value is repaired.
+
 ## [1.4.4] - 2026-12-23
 
 ### Fixed

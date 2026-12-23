@@ -236,7 +236,9 @@
   /** In the order of Live.CHANNELS: Makkah, Madinah. */
   T.livePlaces = function () { return this.ar ? ['مكة المكرمة', 'المدينة المنورة'] : ['Makkah', 'Madinah']; };
   /** Live.CONNECTING, PLAYING, FAILED. */
-  T.liveStatus = function (s) {
+  /** dropped: connecting again after a stream that had played. */
+  T.liveStatus = function (s, dropped) {
+    if (s === 1 && dropped) return this.ar ? 'انقطع البث، جارٍ إعادة الاتصال…' : 'Dropped, reconnecting…';
     if (s === 2) return this.ar ? 'على الهواء' : 'On air';
     if (s === 3) return this.ar ? 'تعذّر تشغيل البث' : "Couldn't play the live stream";
     return this.ar ? 'جارٍ الاتصال…' : 'Connecting…';
@@ -338,6 +340,7 @@
       case 'MOON_SIGHTING_COMMITTEE': return this.ar ? 'لجنة رؤية الهلال' : 'Moonsighting Committee';
       case 'SINGAPORE': return this.ar ? 'سنغافورة' : 'Singapore';
       case 'OMAN_AWQAF': return this.ar ? 'وزارة الأوقاف والشؤون الدينية، سلطنة عُمان' : 'Ministry of Awqaf, Oman';
+      case 'MOROCCO_HABOUS': return this.ar ? 'وزارة الأوقاف والشؤون الإسلامية، المملكة المغربية' : 'Ministry of Habous, Morocco';
       default: return this.ar ? 'الهيئة المصرية العامة للمساحة' : 'Egyptian General Authority of Survey';
     }
   };
@@ -350,7 +353,7 @@
       : (this.ar ? 'العشاء ' : 'Isha ') + a.isha + '°';
     // The minutes a method adds to Dhuhr, Asr and Maghrib (Oman), in words before the number in Arabic, so no sign
     // lands on the wrong side.
-    var extra = !a.plus ? '' : this.ar ? ' · الظهر والعصر والمغرب بزيادة ' + a.plus +
+    var extra = a.habous ? (this.ar ? ' · الظهر بزيادة 5 دقائق · أفق كل مدينة' : ' · Dhuhr +5 min · each city\'s horizon') : !a.plus ? '' : this.ar ? ' · الظهر والعصر والمغرب بزيادة ' + a.plus +
         (a.plus === 1 ? ' دقيقة' : a.plus === 2 ? ' دقيقتين' : a.plus <= 10 ? ' دقائق' : ' دقيقة')
       : ' · Dhuhr, Asr and Maghrib +' + a.plus + ' min';
     return this.d(fajr + ' · ' + isha + extra);
@@ -732,6 +735,99 @@
   // ---------------------------------------------------------------- adjusting the times (Settings → Prayer times)
 
   /** Home while the TV's clock isn't set yet (after a power cut, until LG's time server answers). */
+  T.tryAgain = function () { return this.ar ? 'حاول مجددًا' : 'Try again'; };
+  /** Home's countdown to Ramadan, from 1 Rajab: one and two in words, 3-10 أيام, 11 and up يومًا. */
+  T.ramadanIn = function (days) {
+    if (!this.ar) return days === 1 ? 'Ramadan tomorrow' : this.d('Ramadan in ' + days + ' days');
+    if (days === 1) return 'رمضان غدًا';
+    if (days === 2) return 'رمضان بعد يومين';
+    return this.d('رمضان بعد ' + days + (days <= 10 ? ' أيام' : ' يومًا'));
+  };
+  // The TV's clock still isn't set a minute after the launcher opened.
+  T.clockWrongTitle = function () { return this.ar ? 'ساعة التلفاز غير مضبوطة' : "The TV's clock isn't set"; };
+  T.clockWrongBody = function () {
+    return this.ar ? 'توقفت مواقيت الصلاة والأذان حتى تُضبط. يضبطها التلفاز وحده حين يتصل بالإنترنت، أو تُضبط يدويًا من إعداداته.'
+      : 'Prayer times and the adhan are paused until it is. The TV sets it by itself once it is online, or set it by hand in its settings.';
+  };
+  T.clockSet = function () { return this.ar ? 'إعدادات التلفاز' : 'TV settings'; };
+  // Settings → Reminders: the TV on from standby for the adhan (LG's On Timer, set by the boot script).
+  T.wakeRow = function () { return this.ar ? 'تشغيل التلفاز للأذان' : 'Turn the TV on for the adhan'; };
+  T.wakeHelp = function () {
+    return this.ar ? 'يعمل وحده من وضع الاستعداد ليؤذّن، ثم يعود إليه' : 'From standby, by itself, and back to standby after it';
+  };
+  T.wakeTaken = function () {
+    return this.ar ? 'لا يعمل: مؤقت التشغيل في إعدادات LG مستخدم' : "Not working: LG's own On Timer is in use";
+  };
+  T.restartOnce = function () { return this.ar ? 'أعد تشغيل التلفاز مرة ليعمل هذا' : 'Restart the TV once for this to work'; };
+  T.off = function () { return this.ar ? 'متوقف' : 'Off'; };
+  T.wakePrayers = function () {
+    return this.ar ? ['الفجر', 'الظهر / الجمعة', 'العصر', 'المغرب', 'العشاء'] : ['Fajr', "Dhuhr / Jumu'ah", 'Asr', 'Maghrib', 'Isha'];
+  };
+  // Settings → Display: the text size for where the viewer sits.
+  T.sizeRow = function () { return this.ar ? 'حجم الشاشة والخط' : 'Screen and text size'; };
+  T.sizeHelp = function () {
+    return this.ar ? 'حجم الخط يُقترح من حجم الشاشة وبُعد مكان الجلوس' : 'The text size is suggested from the screen size and how far away you sit';
+  };
+  T.screenSizeRow = function () { return this.ar ? 'حجم الشاشة' : 'Screen size'; };
+  T.screenSizeHelp = function () { return this.ar ? 'قطرها بالبوصة، كما على علبة التلفاز' : "Its diagonal in inches, as on the TV's box"; };
+  T.screenSizeDetected = function (n) {
+    return this.ar ? this.d('يقول التلفاز إن قطره ' + n + ' بوصة، ويمكن تغييره') : 'The TV says it is ' + n + '″; change it if not';
+  };
+  /** Without isolates: Chromium 68 turned the digits round inside them («″23» for 32″). A choice is its own ltr box. */
+  T.inches = function (n, andUp) { return this.d(n + '″' + (andUp ? '+' : '')); };
+  T.distanceRow = function () { return this.ar ? 'بُعد مكان الجلوس' : 'Seat distance'; };
+  T.distanceHelp = function () { return this.ar ? 'من الشاشة، تقريبًا' : 'From the screen, roughly'; };
+  T.meters = function (n, andUp) {
+    if (this.ar) return this.d(n + ' م') + (andUp ? ' فأكثر' : '');
+    return n + (andUp ? '+' : '') + ' m';
+  };
+  T.textSizeRow = function () { return this.ar ? 'حجم الخط' : 'Text size'; };
+  T.textSizes = function () { return this.ar ? ['عادي', 'كبير', 'أكبر'] : ['Normal', 'Large', 'Largest']; };
+  T.textSizeHelp = function (s) {
+    return (this.ar ? 'المقترح لهذه الشاشة والمسافة: ' : 'Suggested for this screen and distance: ') + s;
+  };
+  T.homePreview = function () { return this.ar ? 'معاينة الرئيسية' : 'Home preview'; };
+  // Updates: Settings' section, Home's chip and its card.
+  T.sectionUpdates = function () { return this.ar ? 'التحديثات' : 'Updates'; };
+  T.version = function (v) { return this.eastern ? this.d(v).replace(/\./g, '٫') : v; };
+  T.updateRow = function () { return this.ar ? 'تحديث أفنون' : 'Afnon updates'; };
+  T.updateOffer = function (v) { return this.ar ? 'الإصدار ' + this.version(v) + ' متاح' : 'Version ' + v + ' is out'; };
+  T.updateChip = function (v) { return (this.ar ? 'تحديث ' : 'Update ') + this.version(v); };
+  T.updateNow = function () { return this.ar ? 'تحديث الآن' : 'Update now'; };
+  T.updateLater = function () { return this.ar ? 'لاحقًا' : 'Later'; };
+  T.updateState = function (s) {
+    switch (s) {
+      case 'checking': return this.ar ? 'جارٍ التحقّق…' : 'Checking…';
+      case 'latest': return this.ar ? 'محدَّث' : 'Up to date';
+      case 'downloading': return this.ar ? 'جارٍ التنزيل…' : 'Downloading…';
+      case 'installing': return this.ar ? 'جارٍ التثبيت…' : 'Installing…';
+      case 'offline': case 'failed': case 'deaf': return this.tryAgain();
+      default: return this.ar ? 'تحقّق' : 'Check';
+    }
+  };
+  T.updateHelp = function (s, have, latest) {
+    var now = (this.ar ? 'الإصدار ' : 'Version ') + this.version(have);
+    switch (s) {
+      case 'latest': return this.ar ? now + ' هو الأحدث' : now + ' is the latest';
+      case 'available': return now + this.sep() + this.updateOffer(latest);
+      case 'downloading': case 'installing': return this.ar ? 'يعود أفنون وحده بعد التثبيت' : 'Afnon comes back by itself once installed';
+      case 'offline': return this.ar ? 'تعذّر الوصول إلى GitHub، تحقّق من الإنترنت' : "Couldn't reach GitHub; check the internet";
+      case 'failed': return this.ar ? 'لم يكتمل التحديث' : "The update didn't finish";
+      case 'deaf': return this.restartOnce();
+      default: return now;
+    }
+  };
+  T.updateAutoRow = function () { return this.ar ? 'التحديث التلقائي' : 'Update by itself'; };
+  T.updateAutoHelp = function (on) {
+    if (on) return this.ar ? 'يُثبَّت الجديد وحده حين لا يكون أفنون على الشاشة' : 'New versions install when Afnon is not on screen';
+    return this.ar ? 'يظهر الجديد في الرئيسية، ولا يُثبَّت إلا باختيارك' : 'Home shows a new version; nothing installs until you choose';
+  };
+  T.channelRow = function () { return this.ar ? 'قناة التحديث' : 'Update channel'; };
+  T.channels = function () { return this.ar ? ['ثابتة', 'تجريبية'] : ['Stable', 'Test']; };
+  T.channelHelp = function (dev) {
+    if (dev) return this.ar ? 'نسخ الاختبار أيضًا، قبل صدورها للجميع' : 'Test versions too, before everyone gets them';
+    return this.ar ? 'الإصدارات المكتملة فقط' : 'Finished releases only';
+  };
   T.settingTime = function () { return this.ar ? 'جارٍ ضبط الوقت…' : 'Setting the time…'; };
   T.sectionAdjust = function () { return this.ar ? 'تعديل المواقيت' : 'Adjust the times'; };
   /** A time's adjustment between its − and + buttons: "+2", "0", "-3" (minutes). */

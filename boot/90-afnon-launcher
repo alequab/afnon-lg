@@ -9,8 +9,8 @@
 #  3. Copies the apps' icons into the launcher's folder, now and whenever an app comes or goes.
 #  4. As the TV turns off, makes Afnon its "last input", so the TV opens Afnon first when it turns on again.
 #     If an HDMI input was on screen when it went off, the TV wakes to it for about a second before Afnon.
-#  5. Keeps the launcher up to date from its GitHub releases (once a day; straight from GitHub, no server in
-#     between), and this script with it. The releases carry no adhan or voice recordings (they have no licence),
+#  5. Installs the launcher's GitHub releases (straight from GitHub, no server in between), and this script with it:
+#     when «Update now» is pressed on the TV, or by itself once a day if Settings -> Updates says so. The releases carry no adhan or voice recordings (they have no licence),
 #     so the launcher's sounds are kept aside and put back after every install.
 # Install: copy to /var/lib/webosbrew/init.d/ and chmod +x (tools/install-tv.ps1 does both).
 #  6. Becomes the TV's Home: a stand-in is mounted (in RAM) over LG's Home program, so the Home key and the end
@@ -18,6 +18,8 @@
 #  7. While it is Home, keeps LG's ads, viewing tracking (LivePlus), telemetry logs and suggestions from running
 #     (do-nothing stubs mounted in RAM, ad servers in a RAM copy of /etc/hosts). Nothing on disk is changed: a
 #     restart without this script leaves the TV as it was. Ideas from lasharor's cleanyourtv-WebOS (MIT).
+#  8. Listens for the launcher's service (a named pipe): LG's On Timer set for the next picked adhan, so the TV turns
+#     on for it, standby again after it, and the updates.
 # By hand: `90-afnon-launcher update` checks for an update now; `90-afnon-launcher lg-home` gives Home back to LG
 # until the next restart (touch /var/lib/afnon-launcher/no-home to keep it so; no-debloat for the clean-up).
 
@@ -152,33 +154,60 @@ newer() {
     exit 1 }'
 }
 
-# The latest GitHub release, if newer than the installed launcher: its .ipk installed as Developer Mode installs
-# do, then the sounds put back, and this script from the same release. Once a day ($1 = now: at once), and not
-# while the launcher is on screen (it would restart under the viewer): then an hour later.
+# What Settings -> Updates says ("auto stable", "ask dev"…), and how an install goes, for the launcher's card.
+HOW=/tmp/afnon-launcher-updates
+USAY=/tmp/afnon-launcher-update
+usay() { echo "$1" > $USAY; }
+
+# The release to install, as "tag url": $1's (a tag), else the newest: the latest release or, on the dev channel, the
+# highest version of the last 20 releases and pre-releases that has a package.
+release() {
+  api=https://api.github.com/repos/$REPO/releases
+  case "$1" in
+    v*) json=$(curl -s -m 30 -L "$api/tags/$1") ;;
+    *) if grep -q dev $HOW 2>/dev/null; then json=$(curl -s -m 30 -L "$api?per_page=20"); else json=$(curl -s -m 30 -L "$api/latest"); fi ;;
+  esac
+  best=
+  for x in $(echo "$json" | grep -oE '"(tag_name|browser_download_url)": *"[^"]*"' | sed 's/^"\([a-z_]*\)": *"\([^"]*\)"$/\1=\2/'); do
+    case "$x" in
+      tag_name=v*) tag=${x#*=} ;;
+      browser_download_url=https://github.com/$REPO/*.ipk)
+        if [ -z "$best" ] || newer "${tag#v}" "${best#v}"; then best=$tag; url=${x#*=}; fi ;;
+    esac
+  done
+  [ -n "$best" ] && echo "$best $url"
+}
+
+# Installs a release newer than the installed launcher as Developer Mode installs do, then puts the sounds back, and
+# this script from the same release. $1: a tag (asked for on the TV) or "now" (by hand): at once; empty: the daily look,
+# only when updates are automatic, and not while the launcher is on screen (it would restart under the viewer): then an
+# hour later.
 update() {
   stamp=$(date +%s)
-  if [ "$1" != now ]; then
+  if [ -z "$1" ]; then
+    grep -q auto $HOW 2>/dev/null || return
     [ $((stamp - $(cat $KEEP/checked 2>/dev/null || echo 0))) -lt 86400 ] && return
     if [ "$(front)" = "$APP" ]; then echo $((stamp - 86400 + 3600)) > $KEEP/checked; return; fi
+    echo $stamp > $KEEP/checked
   fi
-  echo $stamp > $KEEP/checked
-  json=$(curl -s -m 30 -L "https://api.github.com/repos/$REPO/releases/latest") || return
-  tag=$(echo "$json" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -1)
-  url=$(echo "$json" | grep -o '"browser_download_url": *"[^"]*\.ipk"' | head -1 | sed 's/.*"\(https[^"]*\)"$/\1/')
+  usay downloading
+  set -- $(release "$1")
+  tag=$1; url=$2
   have=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' $DIR/appinfo.json 2>/dev/null)
-  [ -n "$tag" ] && [ -n "$url" ] || { log "update: no release"; return; }
-  newer "${tag#v}" "${have:-0}" || { log "update: $have is the latest"; return; }
+  [ -n "$tag" ] && [ -n "$url" ] || { log "update: no release"; usay failed; return; }
+  newer "${tag#v}" "${have:-0}" || { log "update: $have is the latest"; usay latest; return; }
   log "update: $have -> ${tag#v}"
   sounds
   ipk=/tmp/afnon-launcher-update.ipk
-  curl -s -m 600 -L -o $ipk "$url" || { log "update: download failed"; return; }
+  curl -s -f -m 600 -L -o $ipk "$url" || { log "update: download failed"; usay failed; return; }
+  usay installing
   ilog=/tmp/afnon-launcher-install.log
   luna-send -i luna://com.webos.appInstallService/dev/install \
     "{\"id\":\"com.ares.defaultName\",\"ipkUrl\":\"$ipk\",\"subscribe\":true}" > $ilog 2>&1 &
   i=0
   while [ $i -lt 300 ] && ! grep -q '"installed"\|"failed"\|errorText' $ilog; do sleep 1; i=$((i + 1)); done
   kill $! 2>/dev/null
-  if grep -q '"installed"' $ilog; then log "update: installed ${tag#v}"; else log "update: install failed"; fi
+  if grep -q '"installed"' $ilog; then log "update: installed ${tag#v}"; usay installed; else log "update: install failed"; usay failed; fi
   rm -f $ipk $ilog
   perms; icons; sounds
   # The launcher the TV reopened during the install started before the permissions were back, and LG refused
@@ -188,13 +217,77 @@ update() {
     sleep 2
     luna-send -n 1 luna://com.webos.applicationManager/launch "{\"id\":\"$APP\"}" >/dev/null 2>&1
   fi
-  # This script from the same release, for the next boot (the watcher running now carries on as it is).
+  # This script from the same release, which then takes over from the watcher running now.
   new=/tmp/afnon-launcher-boot
-  if curl -s -m 30 -L -o $new "https://raw.githubusercontent.com/$REPO/$tag/boot/90-afnon-launcher" &&
+  if curl -s -f -m 30 -L -o $new "https://raw.githubusercontent.com/$REPO/$tag/boot/90-afnon-launcher" &&
      head -1 $new | grep -q '^#!/bin/sh' && sh -n $new && ! cmp -s $new "$0"; then
     cp $new "$0" && chmod +x "$0" && log "update: boot script updated"
+    rm -f $new
+    setsid "$0" renew </dev/null >/dev/null 2>&1 &
   fi
   rm -f $new
+}
+
+# ---------------------------------------------------------------- the TV on for the adhan
+
+# LG's own On Timer turns the TV on from standby at a time of day and opens an app: ours is set for a minute before
+# the next picked call. It is LG's setting, one for the whole TV: one the user set for themselves is left alone.
+WAKE_AT=/tmp/afnon-launcher-wake-at
+WOKE=/tmp/afnon-launcher-woke
+wsay() { echo "$1" > /tmp/afnon-launcher-wake; }
+number() { sed -n "s/.*\"$1\": *\"\{0,1\}\([0-9][0-9]*\).*/\1/p" | head -1; }
+timer() {
+  luna-send -n 1 -w 5000 luna://com.webos.settingsservice/setSystemSettings \
+    "{\"category\":\"time\",\"settings\":{$1}}" </dev/null 2>/dev/null | grep -q '"returnValue": *true'
+}
+# $1: when to turn on (seconds since 1970), or "off"; $2 = again: also when that time is set already (a new volume).
+arm() {
+  set_=$(luna-send -n 1 -w 5000 luna://com.webos.settingsservice/getSystemSettings \
+    '{"category":"time","keys":["onTimerEnable","onTimerAppId"]}' </dev/null 2>/dev/null)
+  ours=; case "$set_" in *"\"$APP\""*) ours=1 ;; esac
+  case "$1" in
+    off)
+      rm -f $WAKE_AT; wsay off
+      [ -n "$ours" ] && timer "\"onTimerEnable\":\"off\",\"onTimerAppId\":\"com.webos.app.livetv\"" && log "wake: off"
+      return ;;
+    ''|*[!0-9]*) return ;;
+  esac
+  [ -n "$ours" ] && [ "$2" != again ] && [ "$(cat $WAKE_AT 2>/dev/null)" = "$1" ] && return
+  case "$set_" in *'"onTimerEnable":'*'"on"'*) [ -n "$ours" ] || { rm -f $WAKE_AT; wsay taken; log "wake: the TV's own On Timer is in use"; return; } ;; esac
+  # The time of day in the TV's own zone, from its own local time now.
+  now=$(luna-send -n 1 -w 5000 luna://com.palm.systemservice/time/getSystemTime '{}' </dev/null 2>/dev/null)
+  utc=$(echo "$now" | number utc)
+  [ -n "$utc" ] || { wsay failed; return; }
+  day=$(( ($(echo "$now" | number hour) * 3600 + $(echo "$now" | number minute) * 60 + $(echo "$now" | number second) + $1 - utc) % 86400 ))
+  # The timer also sets the volume: the one the TV has now.
+  vol=$(luna-send -n 1 -w 5000 luna://com.webos.service.audio/master/getVolume '{}' </dev/null 2>/dev/null | number volume)
+  if timer "\"onTimerHour\":\"$((day / 3600))\",\"onTimerMinute\":\"$((day % 3600 / 60))\",\"onTimerWeekday\":\"127\",\"onTimerAppId\":\"$APP\",${vol:+\"onTimerVolume\":\"$vol\",}\"onTimerEnable\":\"on\""; then
+    echo "$1" > $WAKE_AT; wsay ok; log "wake: $((day / 3600)):$((day % 3600 / 60)), volume ${vol:-as set}"
+  else wsay failed; log "wake: the On Timer was refused"; fi
+}
+
+# What the launcher's service asks for, a line at a time. Nothing in a line is ever run: each word is matched.
+ASK=/tmp/afnon-launcher-ask
+asks() {
+  rm -f $ASK; mkfifo $ASK && chmod 666 $ASK || return
+  while read -r what a b; do
+    case "$what" in
+      wake) arm "$a" ;;
+      updates) case "$a $b" in 'auto stable'|'auto dev'|'ask stable'|'ask dev') echo "$a $b" > $HOW ;; esac ;;
+      install) if echo "$a" | grep -qE '^v[0-9]+(\.[0-9]+)+$'; then update "$a" </dev/null & fi ;;
+      # Only after a call that turned the TV on.
+      standby)
+        [ -f $WOKE ] || continue
+        rm -f $WOKE; log "standby again after the call"
+        luna-send -n 1 -w 5000 luna://com.webos.service.tvpower/power/powerOff '{"reason":"remoteKey"}' </dev/null >/dev/null 2>&1 ;;
+    esac
+  done <> $ASK
+}
+# As the TV turns on: was it the timer? (Within a minute and a half of the time set.)
+woken() {
+  rm -f $WOKE
+  at=$(cat $WAKE_AT 2>/dev/null); s=$(date +%s)
+  [ -n "$at" ] && [ $s -ge $((at - 30)) ] && [ $s -le $((at + 90)) ] && { echo $s > $WOKE; log "on for the adhan"; }
 }
 
 # ---------------------------------------------------------------- Home and the clean-up
@@ -339,6 +432,7 @@ watch() {
   watchClose &
   valid || { log "clock not set"; clock & }
   watchApps &
+  asks &
   # Updates: a first look 2 minutes after the start, then every hour (update() itself keeps to once a day).
   ( sleep 120; while true; do update; sleep 3600; done ) &
   # Only at boot: run again by hand (a reinstall), it leaves whatever is on screen alone.
@@ -349,10 +443,10 @@ watch() {
     luna-send -i luna://com.webos.service.tvpower/power/getPowerState '{"subscribe":true}' 2>/dev/null |
       while read -r line; do
         case "$line" in
-          *'"state"'*'"Active"'*) [ "$last" = Active ] || { log "on"; bring; }; last=Active ;;
+          *'"state"'*'"Active"'*) [ "$last" = Active ] || { log "on"; woken; bring; }; last=Active ;;
           # Turning off ("Suspend"): Afnon becomes the last input. The launch asked for here is carried out the
           # moment the TV wakes again (the system freezes first), so Afnon is back in front at once.
-          *'"state"'*) [ "$last" = Active ] && { log "off"; first; launch; }; last=other ;;
+          *'"state"'*) [ "$last" = Active ] && { log "off"; first; launch; rm -f $WOKE; at=$(cat $WAKE_AT 2>/dev/null); [ "${at:-0}" -gt "$(date +%s)" ] && arm "$at" again; }; last=other ;;
         esac
       done
     sleep 5
@@ -367,6 +461,15 @@ fi
 if [ "$1" = update ]; then
   update now
   exit 0
+fi
+
+# A new version of this script in place of the watcher running now (after an update or a reinstall).
+if [ "$1" = renew ]; then
+  sleep 2
+  pkill -f 'init.d/90-afnon-launcher watch'
+  for u in listLaunchPoints getAppLifeEvents; do pkill -f "luna-send -i luna://com.webos.applicationManager/$u"; done
+  pkill -f 'luna-send -i luna://com.webos.service.tvpower/power/getPowerState'
+  rm -f $PID
 fi
 
 if [ "$1" = watch ]; then

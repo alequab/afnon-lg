@@ -33,6 +33,17 @@ const STATE = path.join(__dirname, 'state.json');
  * settings in STATE are written only when they change). Gone after a restart, when the page is gone too.
  */
 const PAGE = '/tmp/afnon-launcher-page.json';
+/**
+ * The boot script (root) does what this service may not: LG's On Timer, standby and installing an update. It reads one
+ * line at a time from ASK, a named pipe it makes, and answers in the two files after it.
+ */
+const ASK = '/tmp/afnon-launcher-ask', WAKE_SAY = '/tmp/afnon-launcher-wake', UPDATE_SAY = '/tmp/afnon-launcher-update';
+/** When the On Timer turned the TV on for a call (written by the boot script, seconds). */
+const WOKE = '/tmp/afnon-launcher-woke';
+/** The TV turns on this long before the call: the timer has whole minutes, and the page needs a few seconds. */
+const WAKE_BEFORE_MS = 60000;
+/** Before this the TV's clock isn't set yet (it starts years back after a power cut). */
+const CLOCK_FROM = Date.UTC(2026, 0, 1);
 const AM = 'luna://com.palm.activitymanager';
 const CHAIN = 'afnon-next', TEST = 'afnon-test';
 /** An event this late (the TV was off or asleep and Quick Start+ resumed it) is skipped. */
@@ -107,6 +118,21 @@ function writeJson(file, o) {
         fs.renameSync(file + '.new', file);
     } catch (e) { log(path.basename(file) + ' not saved: ' + e.message); }
 }
+function readText(file) {
+    try { return fs.readFileSync(file, 'utf8').trim(); } catch (e) { return ''; }
+}
+
+/** Hands the boot script a line; resolves false when it isn't listening (an older one, until the TV restarts). */
+function ask(line) {
+    return new Promise(resolve => {
+        // Without O_NONBLOCK an unread pipe would hold a thread for good. Only an existing pipe: never a file made here.
+        fs.open(ASK, fs.constants.O_WRONLY | fs.constants.O_NONBLOCK, (e, fd) => {
+            if (e) return resolve(false);
+            fs.write(fd, line + '\n', e2 => { fs.close(fd, () => resolve(!e2)); });
+        });
+    });
+}
+
 /** What outlives a restart: { settings, app }. */
 function readState() { return readJson(STATE); }
 
@@ -145,6 +171,8 @@ function settings(s, prev) {
         // Which fasts remind the evening before (bits, Prayer.fastKind), and Settings' Hijri adjustment in days.
         fasts: s.fasts != null ? (+s.fasts | 0) : prev && prev.fasts != null ? prev.fasts : Prayer.FAST_DEFAULT,
         hijri: s.hijri != null ? (+s.hijri | 0) : prev && prev.hijri != null ? prev.hijri : 0,
+        // The prayers whose call turns the TV on from standby: one bit each, in FAST_PRAYERS' order.
+        wake: s.wake != null ? (+s.wake | 0) : prev && prev.wake != null ? prev.wake : 0,
         city: s.city || 'cairo', method: s.method || null, madhab: s.madhab === 'hanafi' ? 'hanafi' : 'shafi',
         bells: bells.map(b => (b ? 1 : 0)), adhan: s.adhan !== false, remind: s.remind == null ? 15 : +s.remind,
         remindVoice: s.remindVoice !== false, announce: s.announce !== false,
@@ -226,8 +254,28 @@ async function createActivity(name, ev, s) {
     return r;
 }
 
+/**
+ * The On Timer for the next picked call: set again whenever the settings or the next event change, so it is always
+ * the coming one. The adhan switch and each prayer's bell still decide (only a call is ever picked).
+ */
+let armed = null;
+async function armWake(s) {
+    let line = 'wake off';
+    if (s.wake) {
+        const after = Date.now() + WAKE_BEFORE_MS;
+        const ev = events(s).filter(e => e.kind === 'call' && e.at > after && (s.wake >> Prayer.FAST_PRAYERS.indexOf(e.prayer)) & 1)[0];
+        if (ev) line = 'wake ' + Math.round((ev.at - WAKE_BEFORE_MS) / 1000);
+    }
+    if (line === armed) return;
+    const heard = await ask(line);
+    if (heard) armed = line;
+    if (heard || s.wake) log(line + (heard ? '' : ': the boot script is not listening'));
+}
+
 /** The first event after `after`; one a few seconds past by now (the last event's voice was playing) comes at once. */
 async function scheduleNext(s, after) {
+    if (Date.now() < CLOCK_FROM) { log('clock not set: nothing scheduled'); return null; }
+    await armWake(s);
     const ev = nextEvent(s, after);
     if (!ev) { log('nothing to schedule'); return null; }
     const r = await createActivity(CHAIN, ev, s);
@@ -401,6 +449,9 @@ service.register('configure', async msg => {
         const s = settings(msg.payload.settings, readState().settings);
         writeState(appPatch(msg.payload, { settings: s }));
         if (typeof msg.payload.visible === 'boolean') pageAt(msg.payload.visible, msg.payload.visible && !!readJson(PAGE).home);
+        // How updates come (Settings → Updates), for the boot script's daily look.
+        const u = msg.payload.updates;
+        if (u) await ask('updates ' + (u.auto ? 'auto' : 'ask') + ' ' + (u.dev ? 'dev' : 'stable'));
         const ev = await scheduleNext(s, Date.now() + 1000);
         msg.respond({ returnValue: true, next: ev, persist });
     } catch (e) {
@@ -504,6 +555,33 @@ service.register('screenOn', async msg => {
     const r = await call('luna://com.webos.service.tvpower/power/turnOnScreen', { standbyMode: 'active' });
     log('turnOnScreen -> ' + JSON.stringify(r));
     msg.respond({ returnValue: !!(r && r.returnValue), result: r });
+});
+
+/**
+ * After a call that turned the TV on: back to standby, unless someone used the TV meanwhile ({ used }: when the page
+ * last had a key or the pointer outside the call, ms).
+ */
+service.register('standby', async msg => {
+    const woke = (+readText(WOKE) || 0) * 1000, now = Date.now();
+    const go = woke > 0 && now - woke < 30 * 60000 && !(+msg.payload.used > woke);
+    const heard = go && await ask('standby');
+    if (woke) log('standby after the call: ' + (heard ? 'asked' : 'no'));
+    msg.respond({ returnValue: true, standby: !!heard });
+});
+
+/** Installs a release ({ version: "1.5.0" }) through the boot script; `root` tells how it goes. */
+service.register('update', async msg => {
+    const v = String(msg.payload.version || '');
+    const ok = /^\d+(\.\d+)+$/.test(v);
+    if (ok) try { fs.unlinkSync(UPDATE_SAY); } catch (e) { /* none, or the boot script's own */ }
+    const heard = ok && await ask('install v' + v);
+    log('update to ' + v.slice(0, 20) + (heard ? ' asked' : ': the boot script is not listening'));
+    msg.respond({ returnValue: true, listening: !!heard });
+});
+
+/** What the boot script last said: { wake: ok|taken|off|'', update: downloading|installing|failed|'' , listening }. */
+service.register('root', msg => {
+    msg.respond({ returnValue: true, wake: readText(WAKE_SAY), update: readText(UPDATE_SAY), listening: fs.existsSync(ASK) });
 });
 
 /** What the page wants kept in the log (timings, memory, test results). */

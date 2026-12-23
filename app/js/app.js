@@ -95,14 +95,26 @@
     // the full one (fastFull, its date), the later ones short. Home's chip is gold until opened (fastOpened).
     fasted: '', fastFull: '', fastOpened: '',
     // The day in detail's look: 0 half circle, 1 one prayer at a time, 2 day band (OK turns through them).
-    dayShape: 0
+    dayShape: 0,
+    // The prayers whose call turns the TV on from standby: one bit each, Fajr, Dhuhr, Asr, Maghrib, Isha.
+    wake: 0,
+    // Settings → Display → Screen and text size: percent, inches (0: what the TV says, else 55) and metres.
+    textSize: 100, screenIn: 0, distance: 3,
+    // Updates: by itself or on OK, test versions too, the last look (ms), the version Home offers with its notes, the
+    // one put off («لاحقًا»), and the one whose chip was opened.
+    updAuto: false, updDev: false, updChecked: 0, updOffer: '', updNotes: '', updLater: '', updSeen: ''
   };
+  /** The very first start: Home then opens the text size once. */
+  var FRESH = false;
+  try { FRESH = localStorage.getItem('afnon') === null; } catch (e) { /* no storage: never asked */ }
+  var LOCALES = ['system', 'ar', 'en'];
   var S = loadSettings();
 
   function loadSettings() {
     var o = {}, s = {};
     try { o = JSON.parse(localStorage.getItem('afnon') || '{}') || {}; } catch (e) { o = {}; }
     for (var k in DEFAULTS) s[k] = o[k] !== undefined ? o[k] : DEFAULTS[k];
+    if (LOCALES.indexOf(s.locale) < 0) s.locale = DEFAULTS.locale;
     if (!s.bells || s.bells.length !== 6) s.bells = DEFAULTS.bells.slice();
     if (!s.adjust || s.adjust.length !== 6) s.adjust = DEFAULTS.adjust.slice();
     return s;
@@ -114,6 +126,10 @@
   // ---------------------------------------------------------------- language, clock, place
 
   var t, rtl, h24, city, clock;
+  /** The text sizes offered (percent); 115 is the most every screen was checked at. */
+  var TEXT_STEPS = [100, 108, 115];
+  /** A size under 60px in the viewer's text size (as the stylesheet's own). */
+  function fs(px) { return 'calc(' + px + 'px * var(--ts))'; }
   var tvLocale = String(PS.locale || navigator.language || 'en');
 
   function tvH24() {
@@ -137,6 +153,7 @@
     html.lang = ar ? 'ar' : 'en';
     html.dir = ar ? 'rtl' : 'ltr';
     html.className = (h24 ? 'h24' : 'h12') + (S.night ? ' night' : '') + (ar && !eastern ? ' latn' : '');
+    html.style.setProperty('--ts', TEXT_STEPS.indexOf(S.textSize) < 0 ? 1 : S.textSize / 100);
   }
 
   /** Night mode: one class on <html> swaps the colour set (css/afnon.css); nothing is rebuilt. */
@@ -144,7 +161,10 @@
     S.night = !!on;
     saveSettings();
     html.classList.toggle('night', S.night);
-    if (home.nightIcon) setIcon(home.nightIcon, S.night ? 'sun' : 'night');
+    if (home.nightIcon) {
+      setIcon(home.nightIcon, S.night ? 'sun' : 'night');
+      setText(home.nightName, S.night ? t.nightOff() : t.nightOn());
+    }
     if (cur === home.night) home.night._focus();
     if (screen === set) refreshSettings();
   }
@@ -170,6 +190,7 @@
     var eve = now >= today[MAGHRIB] ? 1 : 0;
     var h = hijriOf(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate() + eve + (S.hijri | 0));
     var weekday = (wall.getUTCDay() + eve) % 7;
+    var toRamadan = P.daysToRamadan(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate() + eve + (S.hijri | 0));
     return {
       times: times, nowIndex: latest === SUNRISE ? -1 : latest, nextIndex: next, nextTime: times[next],
       suhoorEnd: today[FAJR] > now ? today[FAJR] : tomorrow[FAJR],
@@ -177,7 +198,7 @@
       // begins and the strip says الظهر again (Afnon's TCL build). Surat al-Kahf follows the Hijri Friday,
       // Thursday's Maghrib to Friday's.
       friday: wall.getUTCDay() === 5 && !eve, kahf: weekday === 5, weekday: weekday,
-      hijriDay: h.day, hijriMonth: h.month, hijriYear: h.year, ramadan: h.month === 8,
+      hijriDay: h.day, hijriMonth: h.month, hijriYear: h.year, ramadan: h.month === 8, toRamadan: toRamadan,
       qibla: P.qibla(city.lat, city.lng), wall: wall
     };
   }
@@ -343,7 +364,7 @@
     verse.style.whiteSpace = 'pre-line';
     verse.textContent = 'إِنَّ الصَّلَاةَ كَانَتْ\nعَلَى الْمُؤْمِنِينَ\nكِتَابًا مَّوْقُوتًا';
     var ref = place(el('div', 'mist center', parent, t.ref()), 156, 410, 480);
-    ref.style.fontSize = '20px';
+    ref.style.fontSize = fs(20);
     var rule = place(el('div', null, parent), 336, 460, 120, 2);
     rule.style.background = 'var(--gold)';
     rule.style.opacity = '0.6';
@@ -352,10 +373,10 @@
     a.name = el('div', 'name dispb', info);
     a.count = el('div', 'count disp num tnum ltr', info);
     a.sub = el('div', 'sub', info);
-    a.sub.style.fontSize = subSize + 'px';
+    a.sub.style.fontSize = fs(subSize);
     a.sub.style.marginTop = subGap + 'px';
     a.sub2 = el('div', 'sub2', info);
-    a.sub2.style.fontSize = '24px';
+    a.sub2.style.fontSize = fs(24);
     a.sub2.style.color = sub2Color;
     a.sub2.style.marginTop = sub2Gap + 'px';
     return a;
@@ -519,7 +540,10 @@
   }
   function streamWatch() {
     if (Radio.state === Radio.PLAYING && stalled(Radio, radioA)) radioRetry('stalled');
-    if (Live.state === Live.PLAYING && Live.v && stalled(Live, Live.v)) liveFail('stalled');
+    if (Live.state === Live.PLAYING && Live.v) {
+      if (stalled(Live, Live.v)) liveFail('stalled');
+      else if (++Live.good === 30) Live.tries = 0;
+    }
   }
 
   var Sound = { kind: null, onEnd: null, gen: 0 };
@@ -583,14 +607,16 @@
    * takes the rendition for the saved quality (S.liveQuality, else the nearest below) and, when it answers, that
    * rendition's live list (three segments) in place of its six-hour DVR list (~3600, 300 KB, read every few
    * seconds). The CDN ties each rendition to the User-Agent that read the master; here both are the page's own.
-   * One try: a failure says so. The <video> exists only while one plays, so a stopped one holds no decoder.
+   * A failure or a drop connects again after 2, 5 and 10 s, then says so. The <video> exists only while one plays, so a stopped one holds no decoder.
    */
   var Live = {
     OFF: 0, CONNECTING: 1, PLAYING: 2, FAILED: 3, CHANNELS: [7, 6],
     API: 'https://aloula.faulio.com/api/v1.1/channels/',
     state: 0, place: -1, gen: 0, renditions: [], height: 0, v: null, timer: 0, since: 0, full: false,
-    switching: false, refetched: false, listeners: []
+    switching: false, refetched: false, tries: 0, had: false, good: 0, listeners: []
   };
+  /** Seconds before each new try. */
+  var LIVE_AGAIN = [2, 5, 10];
 
   function liveGet(url, cb) {
     var x = new XMLHttpRequest();
@@ -618,7 +644,8 @@
     Live.place = which;
     Live.renditions = [];
     Live.height = 0;
-    Live.switching = Live.refetched = false;
+    Live.switching = Live.refetched = Live.had = false;
+    Live.tries = 0;
     Live.since = Date.now();
     liveSet(Live.CONNECTING);
     liveFetch(S.liveQuality);
@@ -672,7 +699,9 @@
         if (Live.v !== v || Live.state === Live.PLAYING) return;
         clearTimeout(Live.timer);
         note('live ' + Live.CHANNELS[Live.place] + ' ' + Live.height + 'p playing after ' + ((Date.now() - Live.since) / 1000).toFixed(1) + ' s');
-        Live.switching = false;
+        Live.switching = Live.refetched = false;
+        Live.had = true;
+        Live.good = 0;
         liveSet(Live.PLAYING);
       });
       v.addEventListener('error', function () {
@@ -681,12 +710,12 @@
         if (Live.switching && !Live.refetched) { Live.refetched = true; liveFetch(Live.height); }
         else liveFail('error ' + (v.error ? v.error.code : '?'));
       });
-      // A live stream never ends; if it does, the connection dropped. One try: it stops.
+      // A live stream never ends; if it does, the connection dropped.
       v.addEventListener('ended', function () { if (Live.v === v) liveFail('ended'); });
     }
     clearTimeout(Live.timer);
     Live.moves = 0;
-    Live.timer = setTimeout(function () { if (gen === Live.gen && Live.state !== Live.PLAYING) liveFail('no picture after 25 s'); }, 25000);
+    Live.timer = setTimeout(function () { if (gen === Live.gen && Live.state !== Live.PLAYING) liveFail('no picture after 20 s'); }, 20000);
     v.src = url;
     var p = v.play();
     if (p && p.catch) p.catch(function (e) { if (gen === Live.gen && e.name !== 'AbortError') liveFail('play: ' + e.name); });
@@ -717,11 +746,17 @@
     v.load();
     if (v.parentNode) v.parentNode.removeChild(v);
   }
-  /** Couldn't play: everything is released, and the panel says so until it is stopped. */
+  /**
+   * Couldn't play, or dropped: everything is released and a fresh address asked for after 2, 5 and 10 s; after the
+   * third the panel says so until OK tries again or it is stopped. Half a minute of playing starts the count again.
+   */
   function liveFail(why) {
-    note('live ' + Live.CHANNELS[Live.place] + ' failed: ' + why);
+    note('live ' + Live.CHANNELS[Live.place] + ' failed: ' + why + (Live.tries < LIVE_AGAIN.length ? ', again in ' + LIVE_AGAIN[Live.tries] + ' s' : ''));
     liveRelease();
-    liveSet(Live.FAILED);
+    if (Live.tries >= LIVE_AGAIN.length) return liveSet(Live.FAILED);
+    Live.switching = Live.refetched = false;
+    liveSet(Live.CONNECTING);
+    Live.timer = setTimeout(function () { Live.since = Date.now(); liveFetch(S.liveQuality); }, LIVE_AGAIN[Live.tries++] * 1000);
   }
   /** Stops and releases everything; Home's strip and radio card come back. */
   function liveStop() {
@@ -753,8 +788,8 @@
 
     var foot = home.foot = place(el('div', 't archfoot', e), 176, 904, 440, 72);
     foot.appendChild(icon('compass', 30, 1.8));
-    el('span', null, foot, t.today());
-    foot._ok = function () { openDay(); };
+    home.footText = el('span', null, foot, t.today());
+    foot._ok = function () { if (home.setClock) launchApp('com.palm.app.settings'); else openDay(); };
 
     var when = place(el('div', 'col when', e), 760, 56);
     home.clock = timeEl(when, 'clock disp num tnum');
@@ -762,7 +797,7 @@
     home.date1 = el('div', null, when);
     home.date1.style.marginTop = '6px';
     home.date2 = el('div', 'mist gline', when);
-    home.date2.style.cssText = 'margin-top:6px;font-size:24px;min-height:48px';
+    home.date2.style.cssText = 'margin-top:6px;font-size:' + fs(24) + ';min-height:48px';
     home.greg = el('span', null, home.date2);
     // From a fast's first card until its Fajr, a chip on the Gregorian date's line («غدًا الاثنين: ثاني الأيام
     // البيض»), gold until opened; OK shows the card again (Afnon's Home chip, DESIGN.md's Courtyard Order Rule). Up
@@ -783,14 +818,27 @@
       showFast(f, 'pinned');
     };
     chip._focus = function () { setArchFocused(false); setHints(home.hints, [t.hintOk(t.fastChip())]); };
+    // A newer version, on the same line, gold until opened; OK shows what is new in it.
+    var upd = home.updChip = el('div', 't fchip', home.date2);
+    upd.appendChild(icon('update', 26, 2));
+    home.updChipText = el('span', null, upd);
+    upd.style.display = 'none';
+    upd._ok = function () {
+      if (S.updSeen !== S.updOffer) { S.updSeen = S.updOffer; saveSettings(); }
+      styleUpdate();
+      showUpdate();
+    };
+    upd._focus = function () { setArchFocused(false); setHints(home.hints, [t.hintOk(t.updateOffer(S.updOffer))]); };
 
     var gear = home.gear = placeEnd(el('div', 't gear', e), 96, 56, 72, 72);
     gear.appendChild(icon('gear', 34, 1.8));
+    el('span', 'gname', gear, t.settings());
     gear._ok = function () { openSettings(); };
     // Night mode, beside Settings: a full moon with a star while it is off, a sun while it is on.
     var night = home.night = placeEnd(el('div', 't gear', e), 96 + 72 + 20, 56, 72, 72);
     home.nightIcon = icon(S.night ? 'sun' : 'night', 34, 1.8);
     night.appendChild(home.nightIcon);
+    home.nightName = el('span', 'gname', night, S.night ? t.nightOff() : t.nightOn());
     night._ok = function () { setNight(!S.night); };
     night._focus = function () { setArchFocused(false); setHints(home.hints, [t.hintOk(S.night ? t.nightOff() : t.nightOn())]); };
 
@@ -822,6 +870,8 @@
     wifi.appendChild(icon('wifi', 30, 1.8));
     home.wifiGap = el('span', 'gap', wifi);
     home.wifiName = el('span', 'ssid nowrap ltr', wifi, 'Wi-Fi');
+    // Its name under it when the header has room for the icon only (fitHeader).
+    home.wifiUnder = el('span', 'gname ltr', wifi, 'Wi-Fi');
     wifi._ok = function () { launchApp('com.palm.app.settings', { target: 'network' }); };
     wifi._focus = function () { setArchFocused(false); setHints(home.hints, [t.hintOk(t.network())]); };
 
@@ -838,13 +888,14 @@
     buildRadioCard(e);
     home.hints = hintsEl(e, 760, 962);
 
-    foot._focus = function () { setArchFocused(true); setHints(home.hints, [t.hintOk(t.today()), t.hintApps(), Live.place < 0 ? t.hintOpenApps() : '']); };
+    foot._focus = function () { setArchFocused(true); setHints(home.hints, [t.hintOk(home.setClock ? t.clockSet() : t.today()), t.hintApps(), Live.place < 0 ? t.hintOpenApps() : '']); };
     gear._focus = function () { setArchFocused(false); setHints(home.hints, [t.hintOk(t.settings())]); };
     home.header = [livePill, radioPill, wifi, night, gear];
     home.ready = true;
     styleRadio();
     updateWifi();
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { home.clockW = 0; fitHeader(); });
+    styleUpdate();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { home.clockW = 0; fitHeader(); home.cellsKey = ''; fitCells(); });
   }
 
   /**
@@ -869,11 +920,15 @@
     var name = home.wifiName;
     name.style.display = home.wifiGap.style.display = '';
     name.style.maxWidth = '';
+    home.wifi.classList.remove('iconly');
     var over = home.clockW + HEADER_GAP + home.pills.offsetWidth - HEADER_W;
     if (over <= 0) return;
     var room = name.offsetWidth - over;
     if (room >= SSID_MIN) name.style.maxWidth = room + 'px';
-    else name.style.display = home.wifiGap.style.display = 'none';
+    else {
+      name.style.display = home.wifiGap.style.display = 'none';
+      home.wifi.classList.add('iconly');
+    }
   }
 
   function setArchFocused(f) {
@@ -991,7 +1046,9 @@
       b._focus = function () { setArchFocused(false); setHints(home.hints, [t.hintOk(b._label.textContent)]); };
       return b;
     }
-    home.lFull = btn('expand', t.fullScreen(), function () { liveFull(true); });
+    home.lFull = btn('expand', t.fullScreen(), function () {
+      if (Live.state === Live.FAILED) liveStart(Live.place); else liveFull(true);
+    });
     home.lOther = btn('live', '', function () { liveStart(1 - Live.place); });
     home.lStop = btn('stop', t.radioStop(), function () { liveStop(); focus(home.livePill); });
     Live.listeners.push(styleLive);
@@ -1140,7 +1197,10 @@
     }
     var all = home.more[5];
     all.classList.add('alltile');
-    all._label = el('div', 'nm', all);
+    var atop = el('div', 'atop', all);
+    atop.appendChild(icon('grid', 26, 2));
+    all._count = el('span', null, atop);
+    all._label = el('div', 'nm', all, t.allTitle());
     all._ok = function () { show('apps'); };
     fillHomeApps();
   }
@@ -1149,10 +1209,10 @@
   function fillHomeApps() {
     if (!home.favs) return;
     var favs = favSlots(), more = moreApps(favs, 5), i;
-    for (i = 0; i < FAV_SLOTS; i++) appTile(home.favs[i], favs[i], 48, true);
+    for (i = 0; i < FAV_SLOTS; i++) appTile(home.favs[i], favs[i], 60, true);
     for (i = 0; i < 5; i++) appTile(home.more[i], more[i], 28, false);
     var all = home.more[5];
-    all._label.textContent = Apps.loaded ? t.all(Apps.list.length) : t.loadingApps();
+    setText(all._count, Apps.loaded ? t.d(Apps.list.length) : '…');
   }
 
   function appTile(e, a, size, big) {
@@ -1193,6 +1253,7 @@
       if (r.wifi && r.wifi.state === 'connected' && r.wifi.ssid) name = r.wifi.ssid;
       else if (r.wired && r.wired.state === 'connected') name = t.wired();
       setText(home.wifiName, name);
+      setText(home.wifiUnder, name);
       fitHeader();
     });
   }
@@ -1256,10 +1317,13 @@
       return;
     }
     var places = t.livePlaces();
-    setText(home.liveWords, places[Live.place] + t.sep() + t.liveStatus(Live.state) +
+    var failed = Live.state === Live.FAILED, status = t.liveStatus(Live.state, Live.had);
+    setText(home.lFull._label, failed ? t.tryAgain() : t.fullScreen());
+    if (cur === home.lFull) cur._focus();
+    setText(home.liveWords, places[Live.place] + t.sep() + status +
       (Live.state === Live.PLAYING && Live.height ? t.sep() + t.d(Live.height + 'p') : ''));
     setText(home.lOther._label, places[1 - Live.place]);
-    setText(home.panelMsg, Live.state === Live.PLAYING ? '' : t.liveStatus(Live.state));
+    setText(home.panelMsg, Live.state === Live.PLAYING ? '' : status);
     home.panelMsg.style.display = Live.state === Live.PLAYING ? 'none' : '';
   }
 
@@ -1358,7 +1422,9 @@
     var adhanOn = S.adhan && S.bells[day.nextIndex];
     var sub = (adhanOn ? t.adhanAt() + ' ' + nextTime : nextTime + t.sep() + t.bell(false)) + t.sep() + t.city(), sub2 = '';
     if (day.friday && day.nextIndex === DHUHR) label = t.jumuahLabel();
+    // From 1 Rajab the days to Ramadan (Al-Kahf keeps the line on Fridays).
     if (day.kahf) sub2 = t.kahf();
+    else if (day.toRamadan > 0) sub2 = t.ramadanIn(day.toRamadan);
     if (day.ramadan) {
       sub2 = t.suhoorEnds(clockText(day.suhoorEnd));
       if (day.nextIndex === MAGHRIB) {
@@ -1385,6 +1451,20 @@
       setText(c.nm, n[i]);
       setTime(c.tm, day.times[i]);
     }
+    fitCells();
+  }
+
+  /** The six times share the largest size (44 to 30px) at which the widest of them, ص/م and all, fits its cell. */
+  function fitCells() {
+    var key = home.cells.map(function (c) { return c.tm._t + c.cls; }).join();
+    if (home.cellsKey === key || !home.el.classList.contains('on') || !home.cells[0].el.offsetWidth) return;
+    home.cellsKey = key;
+    var px = 46, over;
+    do {
+      px -= 2;
+      home.el.style.setProperty('--cell', px + 'px');
+      over = home.cells.some(function (c) { return c.tm.scrollWidth > c.tm.clientWidth; });
+    } while (over && px > 30);
   }
 
   /** The tile in a row nearest to index i that has an app (the More row can be short); All apps always has one. */
@@ -1408,6 +1488,7 @@
     // Full screen: ▲▼ or OK open the quality list, Back comes out.
     if (Live.full) {
       if (k === KEY.BACK) liveFull(false);
+      else if (k === KEY.OK && Live.state === Live.FAILED) liveStart(Live.place);
       else if (k === KEY.UP || k === KEY.DOWN || k === KEY.OK) chooseQuality();
       return;
     }
@@ -1427,8 +1508,9 @@
     var living = Live.place >= 0;
     var head = home.header, hi = head.indexOf(cur), fi = home.favs.indexOf(cur), mi = home.more.indexOf(cur);
     var lastFav = home.lastFav == null ? 0 : home.lastFav;
-    var chip = home.fastChip.style.display === 'none' || living ? null : home.fastChip;
-    if (cur === home.fastChip) to = toStart ? home.foot : up ? head[0] : down ? tileNear(home.favs, lastFav) : null;
+    var chips = living ? [] : [home.fastChip, home.updChip].filter(function (c) { return c.style.display !== 'none'; });
+    var chip = chips[0] || null, ci = chips.indexOf(cur);
+    if (ci >= 0) to = toStart ? chips[ci - 1] || home.foot : toEnd ? chips[ci + 1] || null : up ? head[0] : down ? tileNear(home.favs, lastFav) : null;
     else if (chip && hi >= 0 && down) to = chip;
     else if (chip && fi >= 0 && up) to = chip;
     else if (cur === home.foot) to = toEnd || down ? (living ? home.lFull : tileNear(home.favs, lastFav)) : up ? head[0] : null;
@@ -1803,7 +1885,7 @@
     pill.style.padding = '0 28px';
     pill.appendChild(icon('back', 28, 2, 'flip'));
     var hl = el('span', null, pill, t.home());
-    hl.style.cssText = 'font-size:24px;margin:0 12px';
+    hl.style.cssText = 'font-size:' + fs(24) + ';margin:0 12px';
     pill._ok = function () { show('home'); };
     pill._focus = function () { setHints(day.hints, [t.hintOk(t.home())]); };
 
@@ -1811,7 +1893,7 @@
     var dp = day.detailsPill = placeEnd(el('div', 't pill clear', e), 96, 56, null, 72);
     dp.style.padding = '0 28px';
     var dl = el('span', null, dp, t.day('open'));
-    dl.style.cssText = 'font-size:24px';
+    dl.style.cssText = 'font-size:' + fs(24);
     dp._ok = openDayTimes;
     dp._focus = function () { setHints(day.hints, [t.hintOk(t.day('open')), t.day('hintDetails')]); };
     setTimeout(function () { dp.style[rtl ? 'left' : 'right'] = (96 + pill.offsetWidth + 16) + 'px'; }, 0);
@@ -1854,7 +1936,7 @@
     day.dial = dial(q, 260);
     day.dial.svg.style.marginTop = '14px';
     day.northLabel = el('div', 'mist', q);
-    day.northLabel.style.cssText = 'font-size:20px;margin-top:8px';
+    day.northLabel.style.cssText = 'font-size:' + fs(20) + ';margin-top:8px';
     day.degrees = el('div', 'deg disp num ltr', q);
     day.direction = el('div', 'dir', q);
     day.qHint = el('div', 'hint', q);
@@ -1972,9 +2054,9 @@
       var box = el('div', 'box', p.scrim);
       box.style.cssText = 'width:1100px;left:410px;top:170px;padding:48px 56px';
       var title = el('div', 'dispb gold', box, t.roomTitle());
-      title.style.cssText = 'font-size:52px;line-height:1.2';
+      title.style.cssText = 'font-size:' + fs(52) + ';line-height:1.2';
       var tip = el('div', null, box, t.roomTip());
-      tip.style.cssText = 'font-size:26px;line-height:1.6;margin-top:20px';
+      tip.style.cssText = 'font-size:' + fs(26) + ';line-height:1.6;margin-top:20px';
       var body = el('div', 'row', box);
       body.style.marginTop = '32px';
       p.dial = dial(body, 240);
@@ -1983,9 +2065,9 @@
       p.value = el('div', 'disp', vals);
       p.value.style.cssText = 'font-size:64px;line-height:1.1';
       p.where = el('div', null, vals);
-      p.where.style.cssText = 'font-size:28px;color:var(--gold2)';
+      p.where.style.cssText = 'font-size:' + fs(28) + ';color:var(--gold2)';
       var keys = el('div', 'mist', box, t.roomKeys());
-      keys.style.cssText = 'font-size:22px;margin-top:32px;white-space:pre';
+      keys.style.cssText = 'font-size:' + fs(22) + ';margin-top:32px;white-space:pre';
     }
     day.picker.facing = S.facing < 0 ? 0 : S.facing;
     day.picker.on = true;
@@ -2086,9 +2168,9 @@
     dt.ctx = c.getContext('2d');
     var head = dt.head = place(el('div', 'col', e), 96, 56);
     var title = el('div', 'dispb', head, t.day('title'));
-    title.style.cssText = 'font-size:52px;line-height:1.1';
+    title.style.cssText = 'font-size:' + fs(52) + ';line-height:1.1';
     dt.dates = el('div', 'mist', head);
-    dt.dates.style.cssText = 'font-size:26px;margin-top:8px';
+    dt.dates.style.cssText = 'font-size:' + fs(26) + ';margin-top:8px';
     dt.hints = hintsEl(e, 96, 984);
   }
 
@@ -3067,7 +3149,7 @@
 
   // ---------------------------------------------------------------- Settings (SettingsActivity)
 
-  var PRAYER_S = 0, ADJUST_S = 1, REMIND_S = 2, RADIO_S = 3, DISPLAY_S = 4, NEWS_S = 5, SECTIONS = 6;
+  var PRAYER_S = 0, ADJUST_S = 1, REMIND_S = 2, RADIO_S = 3, DISPLAY_S = 4, UPDATE_S = 5, NEWS_S = 6, SECTIONS = 7;
   var VALUE = 0, SEG = 1, STEP = 2, TOGGLE = 3;
   var set = screens.settings = {
     section: PRAYER_S, onNav: true, rowIndex: 0,
@@ -3076,15 +3158,16 @@
       showSection(set.section);
       if (set.onNav) focusNav(); else if (set.section === NEWS_S) focusNews(); else focusRow(set.rowIndex);
       refreshSettings();
+      askRoot();
     },
-    hide: function () { stopPreview(); set.editing = null; }
+    hide: function () { stopPreview(); set.editing = null; closeSize(); }
   };
 
   function openSettings() { set.onNav = true; show('settings'); }
 
   function sectionName(i) {
     return [t.sectionPrayer(), t.sectionAdjust(), t.sectionReminders(), t.sectionRadio(), t.sectionDisplay(),
-      t.sectionNews()][i];
+      t.sectionUpdates(), t.sectionNews()][i];
   }
 
   function digitsOf(a) { return a.map(function (s) { return t.d(s); }); }
@@ -3164,6 +3247,23 @@
       { kind: SEG, label: t.callCloseRow, help: t.callCloseHelp, segs: function () { return digitsOf(t.callCloseChoices()); },
         selected: function () { return idx(CLOSE, S.callClose, 3); },
         select: function (i) { S.callClose = CLOSE[i]; changed(false); } },
+      // LG's On Timer, set for the next picked call by the boot script.
+      { kind: VALUE, label: t.wakeRow,
+        help: function () { return !S.wake ? t.wakeHelp() : Root.listening === false ? t.restartOnce() : Root.wake === 'taken' ? t.wakeTaken() : t.wakeHelp(); },
+        value: function () {
+          var n = 0;
+          for (var i = 0; i < 5; i++) if (S.wake & (1 << i)) n++;
+          return t.fastValue(n, 5);
+        },
+        open: function () {
+          var on = [];
+          for (var i = 0; i < 5; i++) on.push(!!(S.wake & (1 << i)));
+          openChooser(t.wakeRow(), t.wakePrayers(), -1, function (i) {
+            S.wake = on[i] ? S.wake | (1 << i) : S.wake & ~(1 << i);
+            changed(true);
+            setTimeout(askRoot, 4000);
+          }, null, on);
+        } },
       voiceRow(false),
       voiceRow(true)
     ];
@@ -3180,7 +3280,22 @@
         selected: function () { return idx(DARK, S.radioDark, 0); },
         select: function (i) { S.radioDark = DARK[i]; changed(false); } }
     ];
+    if (s === UPDATE_S) return [
+      { kind: VALUE, label: t.updateRow, help: function () { return t.updateHelp(Upd.state, VERSION, S.updOffer); },
+        value: function () { return Upd.state === 'available' ? t.updateNow() : t.updateState(Upd.state); }, open: updatePress },
+      { kind: TOGGLE, label: t.updateAutoRow, help: function () { return t.updateAutoHelp(S.updAuto); }, on: function () { return S.updAuto; },
+        set: function (b) { S.updAuto = b; saveSettings(); configureService(); styleUpdate(); } },
+      { kind: SEG, label: t.channelRow, help: function () { return t.channelHelp(S.updDev); }, segs: t.channels,
+        selected: function () { return S.updDev ? 1 : 0; },
+        select: function (i) { S.updDev = i === 1; S.updOffer = ''; Upd.state = ''; S.updChecked = 0; saveSettings(); configureService(); styleUpdate(); } }
+    ];
     return [
+      { kind: VALUE, label: t.sizeRow, help: t.sizeHelp,
+        value: function () {
+          var n = screenInches();
+          return t.inches(n, n === SCREENS[SCREENS.length - 1]) + t.sep() + t.meters(S.distance) + t.sep() + t.textSizes()[idx(TEXT_STEPS, S.textSize, 0)];
+        },
+        open: openSize },
       { kind: SEG, label: t.language, help: t.languageHelp, segs: t.languages,
         selected: function () { return idx(['system', 'ar', 'en'], S.locale, 0); },
         select: function (i) { S.locale = ['system', 'ar', 'en'][i]; relaunch(); } },
@@ -3257,15 +3372,15 @@
     m.style.color = 'var(--gold)';
     head.appendChild(m);
     var title = el('div', 'dispb', head, t.settings());
-    title.style.cssText = 'font-size:52px;line-height:1.1;margin:0 16px';
+    title.style.cssText = 'font-size:' + fs(52) + ';line-height:1.1;margin:0 16px';
     set.nav = [];
     for (var i = 0; i < SECTIONS; i++) set.nav.push(navItem(e, i));
     var pv = place(el('div', 'preview', e), 96, 1080 - 56 - 124);
-    el('div', 'mist', pv, t.preview()).style.fontSize = '20px';
+    el('div', 'mist', pv, t.preview()).style.fontSize = fs(20);
     set.previewValue = timeEl(pv, 'disp gold');
-    set.previewValue.style.cssText = 'display:block;font-size:36px;line-height:1.2;margin-top:6px';
+    set.previewValue.style.cssText = 'display:block;font-size:' + fs(36) + ';line-height:1.2;margin-top:6px';
     set.label = place(el('div', 'mist caps', e), 640, 56);
-    set.label.style.fontSize = '22px';
+    set.label.style.fontSize = fs(22);
     set.hints = hintsEl(e, 640, 976);
     // ✓ Saved: on the hint line at the rows' end edge, apart from the hints so they never shift.
     set.saved = placeEnd(el('div', 'saved', e, t.saved()), 96, 976);
@@ -3277,8 +3392,8 @@
       g.style.display = 'none';
       set.groups.push(g);
       var rows = rowsFor(s);
-      // Eight rows fit above the hint line 98px apart; a ninth (Reminders) brings them 94px apart.
-      var pitch = rows.length > 8 ? 94 : 98;
+      // Eight rows fit above the hint line 98px apart; Reminders has ten.
+      var pitch = rows.length > 9 ? 86 : rows.length > 8 ? 94 : 98;
       set.rows.push(rows.map(function (r, k) { return buildRow(g, r, k, pitch); }));
     }
   }
@@ -3291,7 +3406,7 @@
   }
 
   function buildRow(g, r, k, pitch) {
-    var b = r.el = place(el('div', 't r2 srow', g), 640, 112 + k * pitch, 1184, 88);
+    var b = r.el = place(el('div', 't r2 srow', g), 640, 112 + k * pitch, 1184, Math.min(88, pitch - 6));
     var words = el('div', 'words', b);
     r.lb = el('div', 'lb nowrap', words);
     r.hp = el('div', 'hp', words);
@@ -3388,6 +3503,7 @@
    * the row is OK. Returns true when it handled the click.
    */
   function pointerSetting(target) {
+    if (set.size) { sizeClick(target); return true; }
     var rows = set.rows && set.rows[set.section];
     if (!rows) return false;
     for (var i = 0; i < rows.length; i++) {
@@ -3476,6 +3592,7 @@
    * start back to the sections. While a row is edited ◀▶ move its draft, OK saves and Back cancels.
    */
   function settingsKey(k) {
+    if (set.size) return sizeKey(k);
     var toEnd = (k === KEY.RIGHT) !== rtl;
     if (set.editing) {
       if (k === KEY.OK) stopEditing(true);
@@ -3683,6 +3800,272 @@
     });
   }
 
+  // ---------------------------------------------------------------- screen and text size (Afnon's size view)
+
+  /** Screen sizes (inches) and seat distances (metres) offered; the last means that and more. */
+  var SCREENS = [32, 43, 50, 55, 65], DISTANCES = [2, 3, 4, 5];
+  /** The diagonal in the TV's model name («65UN7240PVG»), 0 when it has none. */
+  var detected = 0;
+  try {
+    var model = parseInt(String(JSON.parse(PS.deviceInfo).modelName).replace(/^\D+/, ''), 10);
+    if (model >= 24 && model <= 110) detected = model;
+  } catch (e) { /* the desktop preview, or a TV that doesn't say */ }
+  /** The one picked, else the nearest offered to what the TV says, else 55. */
+  function screenInches() {
+    if (S.screenIn) return S.screenIn;
+    if (!detected) return 55;
+    return SCREENS.reduce(function (a, b) { return Math.abs(b - detected) < Math.abs(a - detected) ? b : a; });
+  }
+  /** Drawn for 3 m from a 55″ screen; text looks smaller in proportion to distance ÷ screen height. */
+  function suggestedText(inches, metres) {
+    var need = metres / (inches * 0.0254 * 9 / Math.sqrt(337)) / 4.38;
+    return need < 1.04 ? 0 : need < 1.12 ? 1 : 2;
+  }
+
+  /**
+   * The three choices, a line each, beside Home's own lines at the size they give. ▲▼ pick a line, ◀▶ change it (a new
+   * screen or distance suggests the text size again), OK saves all three, Back leaves them as they were.
+   */
+  function openSize() {
+    var e = el('div', 'sizep', set.el), z = set.size = { el: e, line: 0, lines: [],
+      pick: [Math.max(0, SCREENS.indexOf(screenInches())), idx(DISTANCES, S.distance, 1), idx(TEXT_STEPS, S.textSize, 0)] };
+    blur();
+    var title = place(el('div', 'dispb', e, t.sizeRow()), 96, 56);
+    title.style.cssText += ';font-size:52px;line-height:1.1';
+    place(el('div', 'mist', e, t.sizeHelp()), 96, 140, 860).style.fontSize = '22px';
+    [[t.screenSizeRow(), detected ? t.screenSizeDetected(detected) : t.screenSizeHelp(), SCREENS.map(function (n, i) { return t.inches(n, i === SCREENS.length - 1); })],
+      [t.distanceRow(), t.distanceHelp(), DISTANCES.map(function (n, i) { return t.meters(n, i === DISTANCES.length - 1); })],
+      [t.textSizeRow(), '', t.textSizes()]].forEach(function (l, i) {
+      var b = place(el('div', 'szline', e), 96, 196 + i * 220), chs;
+      el('div', 'lb', b, l[0]);
+      var hp = el('div', 'hp', b, l[1]);
+      chs = el('div', 'chs', b);
+      z.lines.push({ el: b, hp: hp, ch: l[2].map(function (c, k) {
+        var x = el('span', null, chs, c);
+        if (k) x.style[rtl ? 'marginRight' : 'marginLeft'] = '10px';
+        if (i === 0) x.dir = 'ltr';
+        return x;
+      }) });
+    });
+    // Home's lines, as they are at this moment.
+    var card = z.card = place(el('div', 'szcard', e), 1000, 196), d = dayAt(Date.now() + home.shift), n = names(d)[d.nextIndex];
+    function line(cls, px, text, top, centre) {
+      var x = el('div', cls, card, text);
+      x.style.cssText = 'line-height:1.35;font-size:' + (px < 60 ? fs(px) : px + 'px') + ';margin-top:' + top + 'px' + (centre ? ';text-align:center' : '');
+    }
+    line('mist', 20, t.homePreview(), 0);
+    line('', 26, hijriText(d) + t.sep() + t.city(), 18);
+    line('gold', 20, t.nextTag(), 18);
+    line('gold', 26, n + '  ' + clockText(d.nextTime), 0);
+    line('mist', 22, t.nextPrayer(), 26, true);
+    line('gold dispb', 88, n, 0, true);
+    line('mist', 26, t.d(t.adhanAt() + ' ' + clockText(d.nextTime) + t.sep() + t.city()), 0, true);
+    line('', 30, t.settings(), 26);
+    line('mist', 20, t.languageHelp(), 0);
+    setHints(hintsEl(e, 96, 976), [t.hintMove(), t.hintChange(), t.hintSave()]);
+    el('span', null, e.lastChild, t.hintBackCancel());
+    renderSize();
+  }
+  function renderSize() {
+    var z = set.size;
+    setText(z.lines[2].hp, t.textSizeHelp(t.textSizes()[suggestedText(SCREENS[z.pick[0]], DISTANCES[z.pick[1]])]));
+    z.lines.forEach(function (l, i) {
+      l.el.classList.toggle('f', i === z.line);
+      l.ch.forEach(function (c, k) { c.classList.toggle('on', k === z.pick[i]); });
+    });
+    z.card.style.setProperty('--ts', TEXT_STEPS[z.pick[2]] / 100);
+  }
+  function pickSize(line, i) {
+    var z = set.size;
+    z.line = line;
+    z.pick[line] = Math.max(0, Math.min(z.lines[line].ch.length - 1, i));
+    if (line < 2) z.pick[2] = suggestedText(SCREENS[z.pick[0]], DISTANCES[z.pick[1]]);
+    renderSize();
+  }
+  function closeSize() {
+    if (!set.size) return;
+    set.el.removeChild(set.size.el);
+    set.size = null;
+  }
+  function saveSize() {
+    var p = set.size.pick, text = TEXT_STEPS[p[2]], same = text === S.textSize;
+    S.screenIn = SCREENS[p[0]];
+    S.distance = DISTANCES[p[1]];
+    S.textSize = text;
+    saveSettings();
+    if (!same) return relaunch();
+    closeSize();
+    refreshSettings();
+    focusRow(set.rowIndex);
+    showSaved();
+  }
+  function sizeKey(k) {
+    var z = set.size;
+    if (k === KEY.OK) return saveSize();
+    if (k === KEY.BACK) { closeSize(); return focusRow(set.rowIndex); }
+    if (k === KEY.UP || k === KEY.DOWN) { z.line = Math.max(0, Math.min(2, z.line + (k === KEY.UP ? -1 : 1))); return renderSize(); }
+    pickSize(z.line, z.pick[z.line] + ((k === KEY.RIGHT) !== rtl ? 1 : -1));
+  }
+  /** The pointer picks a choice; pressed again on the one picked, it saves. */
+  function sizeClick(target) {
+    var z = set.size;
+    z.lines.forEach(function (l, i) {
+      var k = l.ch.indexOf(target);
+      if (k < 0 || set.size !== z) return;
+      if (z.line === i && z.pick[i] === k) saveSize(); else pickSize(i, k);
+    });
+  }
+
+  // ---------------------------------------------------------------- updates (Afnon's Updates.java)
+
+  /** This version, from appinfo.json; What's new's first until it is read. */
+  var VERSION = new Text(false, false).news()[0][0];
+  (function () {
+    var x = new XMLHttpRequest();
+    x.open('GET', 'appinfo.json');
+    x.onload = function () { try { VERSION = JSON.parse(x.responseText).version || VERSION; styleUpdate(); } catch (e) { /* as it was */ } };
+    try { x.send(); } catch (e) { /* as it was */ }
+  })();
+  var RELEASES = 'https://api.github.com/repos/alequab/afnon-lg/releases', DAY_MS = 86400000;
+  /** state: '' | checking | latest | available | downloading | installing | offline | failed | deaf (no boot script). */
+  var Upd = { state: '', timer: 0 };
+  /** What the boot script last said (the service's `root`). */
+  var Root = { listening: null, wake: '', update: '' };
+  function askRoot(cb) {
+    luna(SVC + 'root', {}, function (r) {
+      if (r.stub || !r.returnValue) return;
+      Root = r;
+      if (screen === set) refreshSettings();
+      if (typeof cb === 'function') cb();
+    });
+  }
+
+  /** Whether version a ("1.10.0") is above b. */
+  function newer(a, b) {
+    var x = String(a).split('.'), y = String(b).split('.');
+    for (var i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] | 0) !== (y[i] | 0)) return (x[i] | 0) > (y[i] | 0);
+    return false;
+  }
+  /**
+   * The latest release, or on the test channel the highest version of the last 20 with pre-releases, that carries a
+   * package: { version, notes }, or null when GitHub can't be reached.
+   */
+  function latestRelease(cb) {
+    liveGet(RELEASES + (S.updDev ? '?per_page=20' : '/latest'), function (body) {
+      var best = null;
+      try {
+        [].concat(JSON.parse(body)).forEach(function (r) {
+          var v = String(r.tag_name).replace(/^v/, '');
+          var has = (r.assets || []).some(function (a) { return /\.ipk$/.test(a.name); });
+          if (!r.draft && has && /^\d+(\.\d+)+$/.test(v) && (!best || newer(v, best.version))) best = { version: v, notes: String(r.body || '') };
+        });
+      } catch (e) { best = null; }
+      cb(best);
+    });
+  }
+  function checkUpdate(byHand) {
+    if (byHand) { Upd.state = 'checking'; styleUpdate(); }
+    S.updChecked = Date.now();
+    latestRelease(function (r) {
+      var found = r && newer(r.version, VERSION);
+      if (found) { S.updOffer = r.version; S.updNotes = r.notes.slice(0, 6000); if (byHand) S.updLater = ''; }
+      if (byHand || found) Upd.state = !r ? 'offline' : found ? 'available' : 'latest';
+      saveSettings();
+      note('update check: ' + (r ? r.version : 'GitHub not reached') + ', this is ' + VERSION);
+      styleUpdate();
+    });
+  }
+  /** Once a day while the launcher is on screen; the time is saved first, so a failure waits a day too. */
+  function dailyUpdate(nowMs) {
+    if (!TV || S.updAuto || Upd.state === 'checking' || (nowMs - S.updChecked < DAY_MS && nowMs >= S.updChecked)) return;
+    checkUpdate(false);
+  }
+  /** The version Home offers, or ''. */
+  function offered() {
+    return S.updOffer && !S.updAuto && S.updOffer !== S.updLater && newer(S.updOffer, VERSION) ? S.updOffer : '';
+  }
+  function busy() { return Upd.state === 'downloading' || Upd.state === 'installing'; }
+
+  /** OK on Settings' row: checks, or installs what was found. */
+  function updatePress() {
+    if (busy() || Upd.state === 'checking') return;
+    if (Upd.state === 'available' || ((Upd.state === 'failed' || Upd.state === 'deaf') && S.updOffer)) installUpdate();
+    else checkUpdate(true);
+  }
+  function installUpdate() {
+    if (busy()) return;
+    Upd.state = 'downloading';
+    styleUpdate();
+    var until = Date.now() + 600000;
+    luna(SVC + 'update', { version: S.updOffer }, function (r) {
+      if (r.stub) return;
+      if (!r.listening) { Upd.state = 'deaf'; return styleUpdate(); }
+      (function look() {
+        clearTimeout(Upd.timer);
+        Upd.timer = setTimeout(function () {
+          askRoot(function () {
+            // On success the TV replaces this page.
+            if (Root.update === 'failed' || Root.update === 'latest' || Date.now() > until) Upd.state = 'failed';
+            else if (Root.update === 'installing' || Root.update === 'installed') Upd.state = 'installing';
+            styleUpdate();
+            if (busy()) look();
+          });
+        }, 1000);
+      })();
+    });
+  }
+
+  /** At most four lines of a release's notes in the app's language (Arabic first, then «## English»). */
+  function updateLines() {
+    var all = S.updNotes.split(/\r?\n## English\r?\n/), part = t.ar || all.length < 2 ? all[0] : all[1], out = [];
+    part.split(/\r?\n/).forEach(function (line) {
+      if (/^- /.test(line)) out.push(line.slice(2));
+      else if (/^ {2,}\S/.test(line) && out.length) out[out.length - 1] += ' ' + line.trim();
+    });
+    return out.slice(0, 4).map(function (l) { return l.replace(/<[^>]*>|\*\*|[\u200e\u200f\u2066-\u2069]/g, ''); });
+  }
+
+  /** Home's chip, the open card and Settings' rows in step with the update. */
+  function styleUpdate() {
+    if (screen === set) refreshSettings();
+    if (!home.updChip) return;
+    var v = offered();
+    if (v) setText(home.updChipText, t.updateChip(v));
+    home.updChip.classList.toggle('unread', S.updSeen !== v);
+    home.updChip.style.display = v ? '' : 'none';
+    if (!v && cur === home.updChip) focus(home.foot);
+    var c = home.card;
+    if (!c || !c._state) return;
+    var quiet = Upd.state === '' || Upd.state === 'available';
+    setText(c._state, quiet ? '' : busy() ? t.updateState(Upd.state) + ' ' + t.updateHelp(Upd.state) : t.updateHelp(Upd.state, VERSION, S.updOffer));
+    c._state.style.display = quiet ? 'none' : '';
+    setText(home.cardOk, busy() ? t.updateState(Upd.state) : quiet ? t.updateNow() : t.tryAgain());
+  }
+
+  /** What is new in the offered version, with Update now and Later, at the bottom end like the reminder card. */
+  function showUpdate() {
+    if (home.card) dismissReminder();
+    var card = home.card = el('div', 'card updcard', home.el);
+    placeEnd(card, 96, 0);
+    card.style.top = '';
+    card.style.bottom = '56px';
+    el('div', 'lbl caps', card, t.updateRow());
+    el('div', 'title dispb', card, t.updateOffer(S.updOffer));
+    updateLines().forEach(function (l) { el('div', 'uline', card, '•  ' + t.d(l)); });
+    card._state = el('div', 'ustate', card);
+    var btns = el('div', 'btns', card);
+    var go = el('div', 't cbtn fill', btns, t.updateNow()), later = el('div', 't cbtn line', btns, t.updateLater());
+    go._ok = installUpdate;
+    later._ok = function () { S.updLater = S.updOffer; saveSettings(); dismissReminder(); styleUpdate(); };
+    home.cardFor = Infinity;
+    home.cardOk = go;
+    home.cardDay = later;
+    home.cardReturn = cur;
+    focus(go);
+    setHints(home.hints, [t.hintOk(t.updateNow()), t.hintBackHome().replace(t.home(), t.dismiss())]);
+    styleUpdate();
+  }
+
   // ---------------------------------------------------------------- the call to prayer (NowActivity)
 
   var now = screens.now = { build: buildNow, ctx: null };
@@ -3774,6 +4157,8 @@
     stopAdhan();
     if (ctx.radioHeld) radioResume(S.radioResume);
     if (!leave) return;
+    // Turned on for this call and not used since: back to standby (the service knows).
+    if (S.wake) luna(SVC + 'standby', { used: usedAt });
     show(ctx.prev ? nameOf(ctx.prev) : 'home');
     if (ctx.prev && usable(ctx.prevFocus)) focus(ctx.prevFocus);
     // Opened for the call over another app or input: back to it, by name when the service saw which it was. The
@@ -4175,7 +4560,7 @@
    * says so instead of times and nothing is called or spoken; the moment it is set, or jumps, everything is
    * worked out again and the service is told, so it reschedules the adhan.
    */
-  var Time = { valid: true, lastTick: 0, bridges: [] };
+  var Time = { valid: true, lastTick: 0, badSince: 0, bridges: [] };
   function lunaSubscribe(uri, params, cb) {
     if (!TV) return;
     var b = new PalmServiceBridge();
@@ -4253,16 +4638,30 @@
     home.el && home.el.classList.toggle('notime', !Time.valid);
     if (!Time.valid) {
       if (screen === home && home.arch) {
-        setText(home.arch.label, t.settingTime());
+        // A minute on, it isn't coming by itself soon: what is paused, and the way to set it by hand.
+        if (!Time.badSince) Time.badSince = nowMs;
+        var stuck = Math.abs(nowMs - Time.badSince) > 60000;
+        setText(home.arch.label, stuck ? t.clockWrongTitle() : t.settingTime());
         setText(home.arch.name, '');
         setText(home.arch.count, '');
-        setText(home.arch.sub, '');
+        setText(home.arch.sub, stuck ? t.clockWrongBody() : '');
+        if (stuck !== home.setClock) {
+          home.setClock = stuck;
+          setText(home.footText, stuck ? t.clockSet() : t.today());
+          if (cur === home.foot) cur._focus();
+        }
         home.arch.sub2.style.display = 'none';
         home.lastMinute = -1;
       }
       return;
     }
-    if (Math.floor(nowMs / 60000) !== toldMinute) { toldMinute = Math.floor(nowMs / 60000); tellService(true); }
+    if (Time.badSince) {
+      Time.badSince = 0;
+      home.setClock = false;
+      if (home.footText) setText(home.footText, t.today());
+      if (cur === home.foot) cur._focus();
+    }
+    if (Math.floor(nowMs / 60000) !== toldMinute) { toldMinute = Math.floor(nowMs / 60000); tellService(true); dailyUpdate(nowMs); }
     // Under the black or dim screen the screen beneath is left alone; it catches up when it shows again.
     if (dream.on) renderDream(nowMs);
     else if (offv.on) { /* nothing to draw */ }
@@ -4317,11 +4716,15 @@
     if (mouseAt && Math.abs(e.screenX - mouseAt[0]) + Math.abs(e.screenY - mouseAt[1]) < 24) return;
     mouseAt = [e.screenX, e.screenY];
     lastInput = Date.now();
+    if (screen !== now) usedAt = lastInput;
     if (offv.on || dream.on) wake();
   });
 
+  /** The last key or pointer outside the call to prayer: the TV is in use, so it stays on after the call. */
+  var usedAt = 0;
   function key(k) {
     lastInput = Date.now();
+    if (screen !== now) usedAt = lastInput;
     if (wake()) return;
     if (ch.on) return chooserKey(k);
     if (screen === home) homeKey(k);
@@ -4344,7 +4747,7 @@
     // edited, nothing else.
     if (screen === home && home.rcOpen && home.cardBtns.indexOf(x) < 0) return;
     if (screen === home && home.card && !home.card.contains(x)) return;
-    if (screen === set && set.editing) return;
+    if (screen === set && (set.editing || set.size)) return;
     if (screen === set) {
       for (var s = 0; s < SECTIONS; s++) if (set.nav[s] === x) { if (set.section !== s) showSection(s); return focusNav(); }
       var rows = set.rows[set.section];
@@ -4458,8 +4861,9 @@
         settings: {
           city: S.city, method: method(), madhab: S.madhab, adjust: S.adjust, bells: S.bells, adhan: S.adhan, remind: S.remind,
           endRemind: S.endRemind, fasts: S.fasts, hijri: S.hijri | 0,
-          remindVoice: S.remindVoice, announce: S.announce, ar: t.ar, eastern: t.eastern, h24: h24
-        }
+          remindVoice: S.remindVoice, announce: S.announce, ar: t.ar, eastern: t.eastern, h24: h24, wake: S.wake
+        },
+        updates: { auto: S.updAuto, dev: S.updDev }
       }, function (r) {
         if (r.next) note('scheduled ' + r.next.kind + ' p' + r.next.prayer + ' at ' + new Date(r.next.at).toISOString() + (r.persist ? ' (persist)' : ''));
       });
@@ -4484,6 +4888,8 @@
    *   test=dream                      the dim screen now (radio on);  idle=<seconds> its idle time, this session
    *   test=lunaoff                    the service's luna turnOffScreen for 4 s (denied on this firmware)
    *   test=mem                        logs the page's memory
+   *   test=clock                      the TV's clock not set, or set again
+   *   test=update version=<x.y.z>     a newer version on offer, with the latest release's notes
    *   live=makkah|madinah|off         the live video on Home;  quality=<height> first;  full=1 full screen
    *   set=key:value,…                 changes saved settings (callClose:10, night:1, radioDark:15 …)
    *   locale=ar|en|system digits=eastern|western clock=12|24|system
@@ -4510,7 +4916,8 @@
       openCall(+p.call, +p.time || Date.now(), { cold: !relaunch, hidden: hidden, test: +p.test === 1, from: p.from || '' });
       return;
     }
-    if (p.open === 'day') openDay();
+    if (p.open === 'size') { set.section = DISPLAY_S; set.onNav = false; set.rowIndex = 0; show('settings'); openSize(); }
+    else if (p.open === 'day') openDay();
     else if (p.open === 'daytimes') openDayTimes();
     else if (p.open === 'settings') openSettings();
     else if (p.open === 'apps') show('apps');
@@ -4548,6 +4955,11 @@
       if (p.open) show(nameOf(screen));
       else if (screen !== home) show('home');
       tick(true);
+    }
+    // test=clock: the TV's clock not set for over a minute, or set again; test=update&version=9.9.9: a version on offer.
+    if (kind === 'clock') { Time.valid = !Time.valid; Time.badSince = Time.valid ? Time.badSince : 1; clockChanged(); }
+    if (kind === 'update') {
+      latestRelease(function (r) { S.updOffer = String(p.version || (r && r.version) || ''); S.updNotes = r ? r.notes : ''; S.updLater = S.updSeen = ''; styleUpdate(); });
     }
     // test=dim: the dim screen now, without starting the radio (test=dream starts it); with at=, at that moment.
     if (kind === 'dim') showDream();
@@ -4640,13 +5052,24 @@
   }
 
   document.addEventListener('webOSRelaunch', function (e) {
-    var p = (e && e.detail) || launchParams();
+    var p = ours((e && e.detail) || launchParams());
     if (!(p.call != null && p.call !== '') && PS.activate) PS.activate();
     if (!Object.keys(p).length) return goHome();
     params(p, true);
   });
 
+  /**
+   * The launch params that are the launcher's own: plain words and numbers. LG adds objects of its own when the TV
+   * itself opens the launcher (its On Timer sent {"locale":{"country":…}}, which was saved as the language).
+   */
+  function ours(p) {
+    var o = {};
+    for (var k in p) if (p[k] === null || typeof p[k] !== 'object') o[k] = p[k];
+    return o;
+  }
+
   function displayParams(p) {
+    if (LOCALES.indexOf(p.locale) < 0) delete p.locale;
     if (!(p.locale || p.digits || p.clock)) return false;
     if (p.locale) S.locale = p.locale;
     if (p.digits) S.digits = p.digits === 'auto' ? '' : p.digits;
@@ -4657,7 +5080,7 @@
 
   // ---------------------------------------------------------------- start
 
-  var first = launchParams();
+  var first = ours(launchParams());
   var back = null;
   try { back = JSON.parse(sessionStorage.getItem('afnon-return') || 'null'); sessionStorage.removeItem('afnon-return'); } catch (e) { back = null; }
   if (!back) displayParams(first);
@@ -4699,6 +5122,15 @@
     params(first, false);
   }
   if (!screen) show('home');
+  // The very first start: the text size for this screen and seat, once (Back keeps it as designed).
+  if (FRESH && TV && screen === home) {
+    saveSettings();
+    set.section = DISPLAY_S;
+    set.onNav = false;
+    set.rowIndex = 0;
+    show('settings');
+    openSize();
+  }
   loadApps();
   // From the engine starting the page to the first screen built (scripts parsed, fonts not yet necessarily).
   var timing = window.performance && performance.timing;

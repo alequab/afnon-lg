@@ -46,11 +46,11 @@
 - **تطبيقاتك:** أربعة في المفضلة، وخمسة في «المزيد»، ثم «كل التطبيقات» بأيقوناتها، مع التلفاز ومدخلَي HDMI والإعدادات.
   اضغط مطولًا على OK لترتيب المفضلة.
 - **الأذان في وقته:** يفتح فوق أي تطبيق أو مدخل HDMI بالصوت الذي تختاره (١٦ صوتًا منها أذان المسجد النبوي)، ثم يعود
-  إلى ما كنت تشاهده.
+  إلى ما كنت تشاهده. ويمكن أن يعمل التلفاز وحده من وضع الاستعداد للصلوات التي تختارها، ثم يعود إليه.
 - **التنبيهات بالصوت:** «اقترب موعد صلاة …» قبل الصلاة، و«حان الآن موعد صلاة …» للصلاة التي أذانها متوقف، و«أوشك وقت
   صلاة … على الانتهاء» قبل خروج الوقت بالمدة التي تختارها.
-- **مواقيت دقيقة بلا إنترنت:** ١٩٢ مدينة في ٤٣ دولة، ولكل مدينة طريقة الحساب المعتادة فيها، ومنها طريقة وزارة الأوقاف
-  العُمانية، والعشاء في رمضان بعد المغرب بساعتين في مدن السعودية، وقاعدة المدن الشمالية في الصيف. ويُعدَّل كل وقت
+- **مواقيت دقيقة بلا إنترنت:** ٢٤٥ مدينة في ٤٥ دولة، ولكل مدينة طريقة الحساب المعتادة فيها، ومنها طريقتا وزارتي الأوقاف
+  في عُمان والمغرب، والعشاء في رمضان بعد المغرب بساعتين في مدن السعودية، وقاعدة المدن الشمالية في الصيف. ويُعدَّل كل وقت
   بالدقائق (+ ٢ −) ليطابق مسجدك.
 - **اليوم الهجري يبدأ من المغرب:** ومعه رمضان، وسورة الكهف من مغرب الخميس، والجمعة حتى مغربها.
 - **تذكير بصيام التطوع:** الأيام البيض، وأيام ذي الحجة، ويوم عرفة، وتاسوعاء وعاشوراء، وست من شوال، والاثنين والخميس
@@ -61,7 +61,9 @@
   أوقات النهي الخمسة، ووقتا الاختيار والاضطرار للعصر والعشاء، والضحى، ونصف الليل والثلث الآخر، والوقت الباقي من الوقت
   الحالي. ولكل وقت دليله من الحديث بنصه ومصدره.
 - **عدّ تنازلي هادئ:** ساعات ودقائق، ولا تظهر الثواني إلا في آخر ربع ساعة. وإن كان أذان الصلاة القادمة متوقفًا كتب
-  المحراب «الأذان متوقف».
+  المحراب «الأذان متوقف». ومن أول رجب يظهر كم بقي على رمضان.
+- **حجم الخط:** يُقترح من حجم شاشتك وبُعد مكان جلوسك، مع معاينة قبل الحفظ.
+- **التحديثات باختيارك:** يظهر الإصدار الجديد في الرئيسية وما فيه، ولا يُثبَّت إلا باختيارك، أو تلقائيًا إن أردت.
 - **شاشة خافتة بدل شاشة توقف LG:** الساعة والصلاة القادمة في المحراب على خلفية سوداء، تتنقل كل دقيقة، ومعها الصيام
   القادم إن وُجد.
 - **إذاعات القرآن الكريم والقرّاء،** و**البث المباشر من مكة المكرمة والمدينة المنورة** بدقة 1080p بضغطة واحدة.
@@ -163,13 +165,14 @@ Works on LG TVs with webOS 5 or newer, **rooted** with [Homebrew Channel](https:
 - **Your apps:** four favourites on Home, five more apps, then **All apps** with their icons, plus Live TV, the
   HDMI inputs and the TV's Settings. Hold **OK** on an app to move a favourite or put an app in its place.
 - **The adhan at prayer time** opens over any app or HDMI input with the voice you pick (16 voices, Masjid
-  an-Nabawi's among them, and a separate Fajr voice), then goes back to what was on.
+  an-Nabawi's among them, and a separate Fajr voice), then goes back to what was on. For the
+  prayers you pick, the TV turns on by itself from standby, then goes back to it.
 - **Spoken lines:** «اقترب موعد صلاة …» before a prayer, «حان الآن موعد صلاة …» when a prayer whose adhan is off
   begins, and «أوشك وقت صلاة … على الانتهاء» before the current prayer's time ends (Fajr at sunrise, Isha at
   Fajr), each with its own setting.
-- **Prayer times offline** for 192 cities in 43 countries, each on the method its mosques use: Umm al-Qura (with
+- **Prayer times offline** for 245 cities in 45 countries, each on the method its mosques use: Umm al-Qura (with
   Isha two hours after Maghrib in Ramadan), Egypt, MWL, Karachi, ISNA, Dubai, Kuwait, Qatar, Singapore, the
-  Moonsighting Committee and Oman's Ministry of Awqaf; the Asr school; summer nights above 48° by a seventh of the
+  Moonsighting Committee, Oman's Ministry of Awqaf and Morocco's Ministry of Habous; the Asr school; summer nights above 48° by a seventh of the
   night. **Adjust the times** moves each one up to 30 minutes, to match your mosque.
 - **The Hijri day starts at Maghrib**, and Ramadan, Surat al-Kahf (Thursday's Maghrib to Friday's) and Jumu'ah
   (Friday until its Maghrib) follow it. A Hijri adjustment of ±2 days for local moon sighting.
@@ -182,7 +185,8 @@ Works on LG TVs with webOS 5 or newer, **rooted** with [Homebrew Channel](https:
   last third, and the time left in the window now. Every window shows the hadith it rests on, word for word, with its
   source.
 - **A calm countdown:** hours and minutes, with seconds only in the last 15 minutes. When the next prayer's adhan
-  is off, the arch says «الأذان متوقف».
+  is off, the arch says «الأذان متوقف». From 1 Rajab it counts the days to Ramadan.
+- **Text size** suggested from your screen's size and how far away you sit, with a preview before you save.
 - **A dim screen instead of LG's screensaver:** the clock and the next prayer in the arch on black, moving every
   minute, with the coming fast if there is one.
 - **Quran radio** (Quran stations and ten reciters' channels) and **live Makkah and Madinah** in up to 1080p,
@@ -193,7 +197,8 @@ Works on LG TVs with webOS 5 or newer, **rooted** with [Homebrew Channel](https:
   them, one or all.
 - **LG's ads and tracking off:** while the launcher is Home, LG's ad services, viewing tracking (LivePlus),
   telemetry logs and suggestions don't run, which also frees memory on these small TVs.
-- **Updates itself** from this repository's releases, once a day.
+- **Updates when you choose:** Home shows a new version and what is in it; it installs on OK, or by itself if you
+  turn that on. From this repository's releases.
 - **The remote:** the arrows and OK do everything; with a Magic Remote the pointer works too.
 - **No accounts, ads or tracking.** Only the radio, the live video and the daily update check use the internet.
 
@@ -266,7 +271,7 @@ Then, from this folder:
    ```
    The TV downloads the package from your PC; Windows may ask once to let Node through its firewall.
 
-From then on the TV updates itself. To check for an update at once, on the TV's root shell:
+From then on Home offers each new version (Settings → Updates can install them by itself). By hand, on the TV's root shell:
 `/var/lib/webosbrew/init.d/90-afnon-launcher update`.
 
 To remove it: run `/var/lib/webosbrew/init.d/90-afnon-launcher lg-home`, delete
@@ -301,7 +306,7 @@ publishes it to the `gh-pages` branch, which GitHub Pages serves.
 app/                  the launcher (a webOS web app: index.html, js/, css/, fonts/)
 service/              its background service (Node): the adhan, reminders and spoken lines on time
   js/app.js           every screen: Home, All apps, Prayer day, Settings, the call, radio, live
-  js/prayer.js        prayer times (adhan-js), the 192 cities, time zones
+  js/prayer.js        prayer times (adhan-js), the 245 cities, time zones
   js/text.js          every string in Arabic and English
 boot/90-afnon-launcher the boot script: permissions, icons, first on screen, updates, sounds
 tools/                install-tv.ps1, release.ps1, site.ps1, tv-shell.js (root shell over telnet), serve.js
