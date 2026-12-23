@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.6.1] - 2026-12-23
 
 ### Changed
 - The launcher opens about a third sooner: 800 to 520 ms on the TV (65UN7240PVG), from the page's start to Home on screen,

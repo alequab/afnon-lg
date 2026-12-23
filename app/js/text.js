@@ -396,6 +396,11 @@
    */
   T.news = function () {
     if (this.ar) return [
+      ['1.6.1',
+        'الشاشة الرئيسية تظهر أسرع بنحو الثلث عند فتح المشغّل',
+        'العودة إلى شاشة فتحتها من قبل صارت أسرع',
+        'عنوان تذكير الصيام يبقى في سطر واحد ما دام يتسع له',
+        'لا تتكرر ملفات الأصوات بعد التحديث، فتقل المساحة المستخدمة'],
       ['1.6.0',
         'سبعة ألوان للشاشات، من الإعدادات ثم العرض واللغة',
         'آيات القرآن على الشاشة الخافتة: بترتيب المصحف أو النزول، أو آية كل يوم',
@@ -468,6 +473,11 @@
         'هذه الصفحة: ما الجديد في كل إصدار']
     ];
     return [
+      ['1.6.1',
+        'Home shows about a third sooner when the launcher starts',
+        'Going back to a screen you opened before is faster',
+        'A fasting reminder\'s title stays on one line when it fits',
+        'An update no longer leaves a second copy of the sounds, so less space is used'],
       ['1.6.0',
         'Seven colour schemes, in Settings, Display & language',
         "The Quran's verses on the dim screen: in the mushaf's order, in the order of revelation, or one a day",
