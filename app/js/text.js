@@ -214,7 +214,9 @@
     if (!this.ar && minutes < 60) return this.d(prayer + ' in ' + minutes + (minutes === 1 ? ' minute' : ' minutes'));
     return prayer + ' ' + this.inMinutes(minutes, hoursAndMinutes);
   };
-  T.apSub = function (time) { return this.d((this.ar ? 'الأذان ' : 'Adhan at ') + time + (this.ar ? ' · رجوع للإغلاق' : ' · Back to dismiss')); };
+  /** silent: that prayer's adhan is off, which Home's arch says too. */
+  T.apSub = function (time, silent) { return this.adhanLine(time, silent) + this.d(this.ar ? ' · رجوع للإغلاق' : ' · Back to dismiss'); };
+  T.adhanLine = function (time, silent) { return this.d(silent ? time + this.sep() + this.bell(false) : (this.ar ? 'الأذان ' : 'Adhan at ') + time); };
   T.apOk = function () { return this.ar ? 'حسنًا' : 'Got it'; };
   T.nowLabel = function () { return this.ar ? 'حان الآن وقت صلاة' : "IT'S TIME FOR"; };
   T.play = function () { return this.ar ? 'تشغيل الأذان' : 'Play adhan'; };
@@ -222,8 +224,8 @@
   T.dismiss = function () { return this.ar ? 'إغلاق' : 'Dismiss'; };
 
   // LG: the system toast over other apps carries the reminder (one line) and the start of a prayer whose adhan is off.
-  T.toastReminder = function (prayer, minutes, hoursAndMinutes, time) {
-    return this.apTitle(prayer, minutes, hoursAndMinutes) + this.sep() + this.d((this.ar ? 'الأذان ' : 'Adhan at ') + time);
+  T.toastReminder = function (prayer, minutes, hoursAndMinutes, time, silent) {
+    return this.apTitle(prayer, minutes, hoursAndMinutes) + this.sep() + this.adhanLine(time, silent);
   };
   T.toastNow = function (prayer, time) {
     return (this.ar ? 'حان الآن وقت صلاة ' + prayer : "It's time for " + prayer) + this.sep() + this.d(time);
@@ -1134,9 +1136,10 @@
     apTitle: function (prayer, minutes, hm) {
       return minutes < 60 ? this.d(prayer + ' dalam ' + minutes + ' menit') : prayer + ' ' + this.inMinutes(minutes, hm);
     },
-    apSub: function (time) { return this.d('Azan ' + time + ' · Kembali untuk menutup'); },
+    apSub: function (time, silent) { return this.adhanLine(time, silent) + ' · Kembali untuk menutup'; },
+    adhanLine: function (time, silent) { return this.d(silent ? time + ' · ' + this.bell(false) : 'Azan ' + time); },
     apOk: say('Oke'), nowLabel: say('TELAH MASUK WAKTU'), play: say('Putar azan'), stop: say('Hentikan azan'), dismiss: say('Tutup'),
-    toastReminder: function (prayer, minutes, hm, time) { return this.apTitle(prayer, minutes, hm) + this.sep() + this.d('Azan ' + time); },
+    toastReminder: function (prayer, minutes, hm, time, silent) { return this.apTitle(prayer, minutes, hm) + this.sep() + this.adhanLine(time, silent); },
     toastNow: function (prayer, time) { return 'Telah masuk waktu ' + prayer + this.sep() + this.d(time); },
     radio: say('Radio'),
     stationWhere: function (s) {

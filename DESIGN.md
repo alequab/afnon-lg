@@ -366,8 +366,12 @@ Mistakes made once on this launcher, each now a check before any UI change ships
 - **An extra OK costs nothing.** Every screen opens with something focused, and a double press lands on it. What it does there
   must be harmless, or open a list on the current choice; never switch something off. What comes up by itself (the call to
   prayer, Home's reminder and fasting cards) waits before it takes keys, with nothing lit: they were meant for what was on
-  (`PAUSE_MS`), counted from when it is seen. A list hears no OK and no click for its first 0.4 s, the second half of a double
-  press (`DOUBLE_MS`): "Uninstall" of one list lay under "Uninstall" of the list that asks.
+  (`PAUSE_MS`), counted from when it is seen.
+- **A double press is one press.** Whatever opens or closes calls `settle()`: a screen, a list, a view, a card, the call, a dark
+  screen. For 0.4 s (`DOUBLE_MS`) OK and clicks then do nothing, counted from when it has been drawn once, as a TV can take longer
+  than that to build it. After what went by itself it is 1 s (`GONE_MS`). What an arrow brings doesn't wait (`unsettle`).
+  "Uninstall" of one list lay under "Uninstall" of the list that asks, and "Update now" under the chip of a new version.
+- **A hint says what the key does now.** Each button of a card has its own. Where OK does nothing, no hint offers it.
 - **Nothing sounds by being opened.** A list whose rows are heard plays what the remote moves to, not the row it opens on.
 - **Focus is on top.** A focused tile is raised (css `.t.f`, z-index 1) so the next one can't cover its ring. What is laid over
   a screen stands higher: 2 for full-screen video, a view over Settings, the radio card and a list, 3 for a card.
@@ -378,7 +382,8 @@ Mistakes made once on this launcher, each now a check before any UI change ships
   (`dayNote`), the longer one in a short form if it must.
 - **Try it with the pointer too.** Every list and view: a row lights under the pointer and a click picks it. A list that opens under
   the pointer keeps its own focus until the pointer really moves (24px, `ch.under`), as a hand trembles. A press never picks a
-  row that wasn't lit: it lights it first.
+  row that wasn't lit: it lights it first. A section of Settings opens once the pointer rests on it for 0.2 s, as it crosses
+  others on its way to a row. A screen with nothing to light takes a click as OK.
 - **A long name, in this order:** smaller down to 20px, then a second line on a favourite, then cut.
 - **Two answers never start with the same word.** «إلغاء» beside «إلغاء التثبيت» reads alike: name what each one does.
 - **Look on the TV, not only the PC.** On Afnon the tag pressing on the prayer name showed only on the 720p panel; on

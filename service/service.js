@@ -46,6 +46,8 @@ const WAKE_BEFORE_MS = 60000;
 const CLOCK_FROM = Date.UTC(2026, 0, 1);
 const AM = 'luna://com.palm.activitymanager';
 const CHAIN = 'afnon-next', TEST = 'afnon-test';
+/** With nothing due in the days it looks ahead, the service looks again after this long. */
+const LOOK_MS = 24 * 3600000;
 /** An event this late (the TV was off or asleep and Quick Start+ resumed it) is skipped. */
 const LATE_MS = 180000;
 /** How long the page's "I'm in front" stays believable without being repeated (it repeats once a minute). */
@@ -174,11 +176,19 @@ function settings(s, prev) {
         // The prayers whose call turns the TV on from standby: one bit each, in FAST_PRAYERS' order.
         wake: s.wake != null ? (+s.wake | 0) : prev && prev.wake != null ? prev.wake : 0,
         city: s.city || 'cairo', method: s.method || null, madhab: s.madhab === 'hanafi' ? 'hanafi' : 'shafi',
+        stamp: +s.stamp || 0,
         bells: bells.map(b => (b ? 1 : 0)), adhan: s.adhan !== false, remind: s.remind == null ? 15 : +s.remind,
         remindVoice: s.remindVoice !== false, announce: s.announce !== false,
         lang: s.lang === 'id' ? 'id' : '',
         ar: s.ar !== false, eastern: s.eastern == null ? s.ar !== false : !!s.eastern, h24: !!s.h24
     };
+}
+
+/** The newer of two: what an event carries may be behind what the page has said since. */
+function newest(a, b) {
+    a = settings(a);
+    b = settings(b);
+    return b.stamp > a.stamp ? b : a;
 }
 
 function clockFor(s) {
@@ -197,7 +207,9 @@ function events(s) {
         const next = Prayer.timesFor(s, clock, now, d + 1);
         for (let i = 0; i < 6; i++) {
             if (i === Prayer.SUNRISE) continue;
-            if (s.remind > 0) out.push({ kind: 'reminder', prayer: i, time: t[i], at: t[i] - s.remind * 60000 });
+            // 5 s after the moment itself: half an hour before one prayer can be the minute of another's call (a Nordic winter), and the
+            // chain keeps one event per moment: the adhan was the one lost.
+            if (s.remind > 0) out.push({ kind: 'reminder', prayer: i, time: t[i], at: t[i] - s.remind * 60000 + 5000 });
             if (s.adhan && s.bells[i]) out.push({ kind: 'call', prayer: i, time: t[i], at: t[i] });
             else if (s.announce) out.push({ kind: 'announce', prayer: i, time: t[i], at: t[i] });
             if (s.endRemind > 0) {
@@ -277,8 +289,9 @@ async function armWake(s) {
 async function scheduleNext(s, after) {
     if (Date.now() < CLOCK_FROM) { log('clock not set: nothing scheduled'); return null; }
     await armWake(s);
-    const ev = nextEvent(s, after);
-    if (!ev) { log('nothing to schedule'); return null; }
+    // With nothing due, one empty look in the place of the last event. It stayed in the Activity Manager before: the adhan switched
+    // off last sounded every day, and fasting reminders on their own ended with the first fast.
+    const ev = nextEvent(s, after) || { kind: 'look', prayer: 0, time: 0, at: Date.now() + LOOK_MS };
     const r = await createActivity(CHAIN, ev, s);
     log('next ' + ev.kind + ' p' + ev.prayer + ' at ' + utc(ev.at) + 'Z -> ' + (r && r.returnValue ? 'ok #' + r.activityId : JSON.stringify(r)));
     return ev;
@@ -391,6 +404,8 @@ async function act(ev, s, opts) {
     const page = opts.test ? null : pageState();
     const pageInFront = page !== null, pageHome = page === 'home';
     if (ev.kind === 'call') {
+        if (!opts.test && !(s.adhan && s.bells[ev.prayer])) return log('call p' + ev.prayer + ': its adhan is off now');
+        if (!opts.test && readJson(PAGE).called === ev.prayer + ':' + ev.time) return log('call p' + ev.prayer + ': Afnon called it itself');
         // What is on screen now (an HDMI input, YouTube…), so the call can go back to it when it closes. Allowed
         // only where the launcher's boot script grants it; otherwise the page just steps back.
         const app = callApp(), f = await call('luna://com.webos.applicationManager/getForegroundAppInfo', {}, 3000);
@@ -404,7 +419,7 @@ async function act(ev, s, opts) {
         const left = Text.secondsUntil(ev.time, Date.now());
         const minutes = Math.floor((left + 59) / 60);
         if (pageHome) log('reminder p' + ev.prayer + ': Afnon is on Home, its card shows it');
-        else log('reminder p' + ev.prayer + ' toast -> ' + JSON.stringify(await toast(t.toastReminder(p.name, minutes, Text.durationUp(left), at))));
+        else log('reminder p' + ev.prayer + ' toast -> ' + JSON.stringify(await toast(t.toastReminder(p.name, minutes, Text.durationUp(left), at, !(s.adhan && s.bells[ev.prayer])))));
         if (s.remindVoice && !pageInFront) await voice(clipName('before_', ev, p.friday), opts);
         return;
     }
@@ -446,7 +461,10 @@ function appPatch(payload, patch) {
 service.register('configure', async msg => {
     const release = hold('afnon-configure');
     try {
-        const s = settings(msg.payload.settings, readState().settings);
+        const prev = readState().settings, was = settings(prev), s = settings(msg.payload.settings, prev);
+        // When it was said (newest); as before for the same settings, which aren't written again.
+        s.stamp = was.stamp;
+        if (!prev || JSON.stringify(s) !== JSON.stringify(was)) s.stamp = Date.now();
         writeState(appPatch(msg.payload, { settings: s }));
         if (typeof msg.payload.visible === 'boolean') pageAt(msg.payload.visible, msg.payload.visible && !!readJson(PAGE).home);
         // How updates come (Settings → Updates), for the boot script's daily look.
@@ -474,7 +492,15 @@ service.register('visible', msg => {
     msg.respond({ returnValue: true });
 });
 
-function pageAt(visible, home) { writeJson(PAGE, { visible, home, visibleAt: Date.now() }); }
+function pageAt(visible, home) { writeJson(PAGE, { visible, home, visibleAt: Date.now(), called: readJson(PAGE).called }); }
+/**
+ * The page called a prayer itself ({ key: "3:<ms>" }), being in front. This service's own event for it comes seconds later, and brought
+ * Afnon back over the app the viewer had opened meanwhile.
+ */
+service.register('called', msg => {
+    writeJson(PAGE, Object.assign(readJson(PAGE), { called: String(msg.payload.key || '').slice(0, 40) }));
+    msg.respond({ returnValue: true });
+});
 
 /**
  * Where the page is, as it last said: 'home' (it shows the reminder card and speaks itself), 'front' (another of
@@ -494,7 +520,7 @@ service.register('fire', async msg => {
     const id = p.$activity && p.$activity.activityId;
     msg.respond({ returnValue: true });
     if (id) await call(AM + '/complete', { activityId: id });
-    const s = settings(p.s || readState().settings);
+    const s = p.test ? settings(p.s || readState().settings) : newest(p.s, readState().settings);
     const ev = p.ev || {};
     const late = Date.now() - (ev.at || 0);
     // A test leaves the chain alone; a real event first schedules the one after itself, so a voice that hangs or a

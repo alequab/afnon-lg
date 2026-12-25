@@ -34,10 +34,35 @@ From Afnon's `tcl-live` branch (alequab's fork, 40b39c6: its 0.10.0.1 and 0.10.0
 - Today's prayers: OK on a prayer opens its adhan's two choices, on the one it has now, so an extra OK never turns an adhan
   off. One OK used to, without a word, and the screen opens on the next prayer: a double press on Home's button cost its
   adhan. Sunrise, which has no adhan, no longer shows a bell to switch.
-- All apps: a double click of the Magic Remote on Uninstall removed the app before its question was seen. Lists hear no OK and
-  no click for their first 0.4 seconds now, the second half of a double press.
-- The same way, a quick OK after closing one of the open apps no longer closes them all, and OK pressed twice on Fasting
-  reminders no longer switches the first of them off.
+- A double press does only what its first press was for. For 0.4 seconds after a screen, a list, a card, the call to prayer or a dark
+  screen comes or goes, OK and clicks do nothing. The time counts from when the new screen is drawn, however slow the TV. The second
+  press used to reach what had just come up:
+  - A double click of the Magic Remote on Uninstall removed the app before its question was seen.
+  - OK twice on a new version's chip installed it before its notes were seen.
+  - OK twice on All apps, on Got it or on Dismiss could open an app, and in Settings switch every adhan off. On the radio's button it
+    started the radio, and on the adhan's Stop it started the adhan again.
+  - A quick OK after closing one of the open apps closed them all, and OK twice on Fasting reminders switched the first of them off.
+  - A double click on the Home button of Today's prayers turned night mode on.
+  - After a card or a call that closes by itself, the pause is one second.
+- With the adhan switched off as a whole (Settings → Reminders), Today's prayers shows every bell off and opens a prayer's list on
+  "Adhan off". It showed the bells on. Switching one on there brings the adhan back for that prayer only.
+- With everything switched off, nothing sounds. The adhan switched off last still sounded every day. Fasting reminders with nothing
+  else on stopped after two notices.
+- An adhan comes once, and only if it is on. Moving a prayer's minutes just after its adhan called it again. If you opened an app as
+  the adhan began, the launcher could come back over it a few seconds later.
+- A change made just before you open an app reaches the adhan's service at once. It waited a second and a half, which the TV could
+  cut short.
+- Close the call screen: After adhan also closes it a minute after Stop. It stayed until Back. When the adhan has ended, Dismiss is lit:
+  OK used to start the whole adhan again.
+- The reminder before a prayer says "Adhan off" for a prayer whose adhan is off, on Home and over other apps. On Home its minutes go on
+  while it shows.
+- Where Isha comes after midnight (Zurich, 10 June to 5 July), Home counts down to it. From midnight it counted to Fajr.
+- Settings:
+  - A click on the row being edited saves the new value. It dropped it.
+  - The city you already have, picked again, keeps your calculation method and Asr school.
+  - Room direction: OK on the untouched panel no longer saves north, and a direction can be set back to "Not set".
+  - A new Hijri day reaches the fasting reminders at once, not the next time the launcher starts.
+- The radio, or the live video, comes back after a new language, digits or text size. It ended.
 - The adhan voices: the list opens in silence, and a voice plays when the remote moves to it. It used to play the current
   adhan aloud as it opened, at any hour. The hints say that moving plays them.
 - A fasting card opened from Home's chip closes as soon as the remote moves on, as well as with OK and Back.
@@ -46,6 +71,12 @@ From Afnon's `tcl-live` branch (alequab's fork, 40b39c6: its 0.10.0.1 and 0.10.0
 - Magic Remote: the pointer lights and picks the rows of a list opened from Settings or from the radio card. It did neither.
   A list that opens under the pointer keeps its own focus until the pointer really moves. Until then a click on another row
   lights it, and one more picks it.
+- Magic Remote: a section of Settings opens when the pointer rests on it, not when it crosses it on the way to a row. The tabs of the
+  day in detail, the room direction and What's new answer a click. Moving the pointer no longer ends the black screen, which a key or a
+  click does.
+- Until the TV's clock is set, Home's button opens the TV's settings from the first second. Today's prayers came from the wrong clock.
+- Key hints say what each key does there: on each button of a card, on Screen off, which also starts the radio, and in the lists that
+  Back leads back from. While an update downloads, no hint offers OK.
 - Screen and text size: an arrow at the end of a line no longer undoes a text size picked by hand, and the pointer's first
   press on a choice that is lit already no longer closes the view.
 - Home's clock at its widest times ran under the Live pill in Indonesian, and in Arabic in the morning at the largest text.
