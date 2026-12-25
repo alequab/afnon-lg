@@ -12,9 +12,9 @@
 @font-face { font-family: 'Amiri'; src: url(../fonts/amiri_bold.ttf); font-weight: 700; }
 @font-face { font-family: 'Marcellus'; src: url(../fonts/marcellus_regular.ttf); font-weight: 400; }
 
-/* Day: Tokens.java. */
-:root {
-  --ts: 1;
+:root { --ts: 1; }
+/* Day: Tokens.java. .look is the colours' live view (Settings): the day's set there at night too, so only it is styled again. */
+:root, .look {
   --lapis9: #0C1B33; --lapis8: #12264A; --lapis7: #1A3360; --side: #0A1730; --callbg: #081224;
   --gold: #D8B46A; --gold2: #F0D79C; --ink: #EFE7D6; --mist: #9FB0CC;
   --line: rgba(239,231,214,0.25); --line-faint: rgba(239,231,214,0.1); --line-mid: rgba(239,231,214,0.5);
@@ -38,35 +38,35 @@
  * text keeps its contrast; the lattice is a little stronger where gold shows less on the ground. Lapis is :root.
  * Night mode's set comes after them and replaces every one of these.
  */
-html.th-emerald {
+.th-emerald {
   --lapis9: #003C1F; --lapis8: #004B28; --lapis7: #015C32; --side: #01381D; --callbg: #023018; --mist: #A7C9B2;
   --past: rgba(0,75,40,0.6); --scrim: rgba(0,60,31,0.92); --dim: rgba(1,42,20,0.72); --seg-focus: rgba(0,60,31,0.15); --bell-off: rgba(167,201,178,0.4);
   --focus-fg: #003C1F; --now-fg: #003C1F; --card-fg: #003C1F; --card-line: rgba(0,35,15,0.6); --card-btn-line: rgba(0,35,15,0.35); --card-sub: #025931;
   --lattice: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cg fill='none' stroke='rgba(216,180,106,0.1)' stroke-width='1.5'%3E%3Crect x='28' y='28' width='40' height='40'/%3E%3Crect x='28' y='28' width='40' height='40' transform='rotate(45 48 48)'/%3E%3Cpath d='M0 48H20M76 48H96M48 0V20M48 76V96'/%3E%3C/g%3E%3C/svg%3E");
 }
-html.th-deep-emerald {
+.th-deep-emerald {
   --lapis9: #012213; --lapis8: #00301D; --lapis7: #004027; --side: #001E10; --callbg: #01180C; --mist: #97B8A5;
   --past: rgba(0,48,29,0.6); --scrim: rgba(1,34,19,0.92); --dim: rgba(2,17,9,0.72); --seg-focus: rgba(1,34,19,0.15); --bell-off: rgba(151,184,165,0.4);
   --focus-fg: #012213; --now-fg: #012213; --card-fg: #012213; --card-line: rgba(1,34,19,0.6); --card-btn-line: rgba(1,34,19,0.35); --card-sub: #335241;
 }
-html.th-turquoise {
+.th-turquoise {
   --lapis9: #002A33; --lapis8: #013842; --lapis7: #044754; --side: #01262E; --callbg: #012026; --mist: #8FB7C1;
   --past: rgba(1,56,66,0.6); --scrim: rgba(0,42,51,0.92); --dim: rgba(1,26,32,0.72); --seg-focus: rgba(0,42,51,0.15); --bell-off: rgba(143,183,193,0.4);
   --focus-fg: #002A33; --now-fg: #002A33; --card-fg: #002A33; --card-line: rgba(1,32,38,0.6); --card-btn-line: rgba(1,32,38,0.35); --card-sub: #045362;
   --lattice: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cg fill='none' stroke='rgba(216,180,106,0.08)' stroke-width='1.5'%3E%3Crect x='28' y='28' width='40' height='40'/%3E%3Crect x='28' y='28' width='40' height='40' transform='rotate(45 48 48)'/%3E%3Cpath d='M0 48H20M76 48H96M48 0V20M48 76V96'/%3E%3C/g%3E%3C/svg%3E");
 }
-html.th-burgundy {
+.th-burgundy {
   --lapis9: #3A0F16; --lapis8: #51111D; --lapis7: #671826; --side: #360B12; --callbg: #2A0B0F; --mist: #CAA4A6;
   --past: rgba(81,17,29,0.6); --scrim: rgba(58,15,22,0.92); --dim: rgba(32,9,12,0.72); --seg-focus: rgba(58,15,22,0.15); --bell-off: rgba(202,164,166,0.4);
   --focus-fg: #3A0F16; --now-fg: #3A0F16; --card-fg: #3A0F16; --card-line: rgba(52,10,17,0.6); --card-btn-line: rgba(52,10,17,0.35); --card-sub: #663C40;
   --lattice: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cg fill='none' stroke='rgba(216,180,106,0.08)' stroke-width='1.5'%3E%3Crect x='28' y='28' width='40' height='40'/%3E%3Crect x='28' y='28' width='40' height='40' transform='rotate(45 48 48)'/%3E%3Cpath d='M0 48H20M76 48H96M48 0V20M48 76V96'/%3E%3C/g%3E%3C/svg%3E");
 }
-html.th-plum {
+.th-plum {
   --lapis9: #30142E; --lapis8: #431940; --lapis7: #562253; --side: #2C102B; --callbg: #230E21; --mist: #C0A5BD;
   --past: rgba(67,25,64,0.6); --scrim: rgba(48,20,46,0.92); --dim: rgba(26,11,25,0.72); --seg-focus: rgba(48,20,46,0.15); --bell-off: rgba(192,165,189,0.4);
   --focus-fg: #30142E; --now-fg: #30142E; --card-fg: #30142E; --card-line: rgba(43,15,41,0.6); --card-btn-line: rgba(43,15,41,0.35); --card-sub: #5B3F58;
 }
-html.th-kiswa {
+.th-kiswa {
   --lapis9: #1B1B1B; --lapis8: #272727; --lapis7: #353535; --side: #181818; --callbg: #121212; --mist: #BCAD8F;
   --past: rgba(39,39,39,0.6); --scrim: rgba(27,27,27,0.92); --dim: rgba(13,13,13,0.72); --seg-focus: rgba(27,27,27,0.15); --bell-off: rgba(188,173,143,0.4);
   --focus-fg: #1B1B1B; --now-fg: #1B1B1B; --card-fg: #1B1B1B; --card-line: rgba(27,27,27,0.6); --card-btn-line: rgba(27,27,27,0.35); --card-sub: #4A4A4A;
@@ -154,7 +154,8 @@ html[dir=ltr] .caps { letter-spacing: 0.2em; text-transform: uppercase; }
 
 /*
  * Focus (FocusTile): gold-400 fill, lapis text, a 4px plaster ring 6px outside, scale 1.06 (rows less), 120ms.
- * The ring is its own layer that fades; the fill switches at once.
+ * The ring is its own layer that fades; the fill switches at once. Above its neighbours (z-index): the next tile covered the
+ * ring where the two meet. What is laid over a screen stands higher still (2 and up).
  */
 .t { position: absolute; box-sizing: border-box; transition: transform 120ms cubic-bezier(.2,.8,.2,1); }
 .t::after {
@@ -162,7 +163,7 @@ html[dir=ltr] .caps { letter-spacing: 0.2em; text-transform: uppercase; }
   border: 4px solid var(--ring); border-radius: inherit; opacity: 0; pointer-events: none;
   transition: opacity 120ms cubic-bezier(.2,.8,.2,1);
 }
-.t.f { background-color: var(--focus-bg) !important; border-color: transparent !important; color: var(--focus-fg) !important; transform: scale(1.06); }
+.t.f { background-color: var(--focus-bg) !important; border-color: transparent !important; color: var(--focus-fg) !important; transform: scale(1.06); z-index: 1; }
 .t.f::after { opacity: 1; }
 .t.r4.f { transform: scale(1.04); }
 .t.r2.f { transform: scale(1.02); }
@@ -186,6 +187,7 @@ html[dir=ltr] .caps { letter-spacing: 0.2em; text-transform: uppercase; }
 /* In Marcellus the countdown spans the column from a start renderCountdown sets, so it never re-centres. */
 html[dir=ltr] .archinfo .count, .latn .archinfo .count { align-self: stretch; text-align: left; }
 .archinfo .sub { color: var(--mist); }
+.archinfo .sub2 { font-size: calc(24px * var(--ts)); }
 .archfoot { border-radius: 36px; border: 2px solid var(--gold60); background: transparent; display: flex; align-items: center; justify-content: center; font-size: calc(26px * var(--ts)); }
 .archfoot::after { border-radius: 46px; }
 .archfoot svg { width: 30px; height: 30px; }
@@ -213,9 +215,14 @@ html.night .cell.next .tag, html.night .cell.next .tm .m, html.night .preview .m
 .gear::after { border-radius: 46px; }
 .gear svg { width: 34px; height: 34px; }
 .hints { white-space: nowrap; font-size: calc(22px * var(--ts)); color: var(--mist); }
+/* Each a box of its own: newer engines join an Arabic word's last letter to the next hint's first («تشغيل» and «رجوع»). */
+.hints span, .chooser .head span { display: inline-block; }
 [dir=rtl] .hints span + span { margin-right: 40px; }
 [dir=ltr] .hints span + span { margin-left: 40px; }
 .hints span:first-child { margin: 0; }
+/* A list's four hints in the widest words (chooserHints). */
+[dir=rtl] .hints.narrow span + span { margin-right: 22px; }
+[dir=ltr] .hints.narrow span + span { margin-left: 22px; }
 
 /* The header pills: Live, Radio and Wi-Fi side by side (they keep their own 20px apart). */
 .pills { display: flex; flex-direction: row; }
@@ -333,12 +340,17 @@ html.night .appicon img { filter: brightness(0.6) sepia(0.25); }
 .livepanel { border-radius: 24px; overflow: hidden; background: #000; border: 2px solid var(--gold60); box-sizing: border-box; }
 .livepanel video { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; }
 .livepanel .msg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: calc(30px * var(--ts)); color: var(--mist); }
-.livepanel.full { z-index: 1; top: 0 !important; left: 0 !important; right: 0 !important; width: 1920px !important; height: 1080px !important; border: 0; border-radius: 0; }
+.livepanel.full { z-index: 2; top: 0 !important; left: 0 !important; right: 0 !important; width: 1920px !important; height: 1080px !important; border: 0; border-radius: 0; }
 .fullhint { position: absolute; left: 0; right: 0; bottom: 48px; text-align: center; font-size: calc(26px * var(--ts)); color: #fff; text-shadow: 0 2px 8px #000; opacity: 0; transition: opacity 400ms; pointer-events: none; }
 .fullhint.on { opacity: 1; }
 .livebar .words { flex: 1; min-width: 0; font-size: calc(24px * var(--ts)); color: var(--gold); }
-.livebar .rbtn { height: 60px; font-size: calc(22px * var(--ts)); flex: none; }
+.livebar .rbtn { height: 56px; font-size: calc(22px * var(--ts)); flex: none; }
 .livebar .rbtn svg { width: 24px; height: 24px; }
+/* Clear of each other's ring, also when one grows. */
+[dir=rtl] .livebar .rbtn + .rbtn { margin-right: 32px; }
+[dir=ltr] .livebar .rbtn + .rbtn { margin-left: 32px; }
+[dir=rtl] .livebar .words { margin-left: 24px; }
+[dir=ltr] .livebar .words { margin-right: 24px; }
 
 /* Radio bars: rest as steps; playing, they breathe (scaleY only). */
 .bars { display: flex; align-items: flex-end; direction: ltr; }
@@ -352,7 +364,7 @@ html.night .appicon img { filter: brightness(0.6) sepia(0.25); }
 @keyframes breathe { from { transform: scaleY(0.2); } to { transform: scaleY(0.85); } }
 
 /* Reminder card (Home, mode "approach"). */
-/* Over the live video in full (1) too: it holds the keys. */
+/* Over the live video in full (2) too: it holds the keys. */
 .card { z-index: 3; box-sizing: border-box; width: 680px; padding: 32px 36px; border-radius: 24px; background: var(--card-bg); border: 6px solid var(--card-line); color: var(--card-fg); }
 .card .lbl { font-size: calc(20px * var(--ts)); color: var(--card-lbl); }
 .card .title { font-size: calc(52px * var(--ts)); line-height: 1.15; }
@@ -454,6 +466,8 @@ html.night .dayrow .st { opacity: 1; }
 html.night .srow.f .hp { opacity: 0.93; }
 /* Ten rows leave each less height: a smaller label keeps off its help. */
 .tight .srow .lb { font-size: calc(24px * var(--ts)); }
+/* Arabic tails reach lower than its marks rise: 2px up, so neither touches the row's edge at the largest text. */
+[dir=rtl] .tight .srow .words { margin-top: -4px; }
 [dir=rtl] .srow .ctl { margin-right: 24px; }
 [dir=ltr] .srow .ctl { margin-left: 24px; }
 .srow .val { font-size: calc(24px * var(--ts)); white-space: nowrap; }
@@ -506,23 +520,23 @@ html.night .step { box-shadow: inset 0 0 0 2px var(--mist); }
 /* The list chooser. */
 .chooser { width: 900px; padding: 40px 48px 32px; }
 .chooser .head { flex: 1; min-width: 0; font-size: calc(44px * var(--ts)); line-height: 1.2; color: var(--gold); }
+/* The stations' two groups side by side: the open one gold, the other quiet (◀▶, or a click on its name). */
+.chooser .head.two { font-size: calc(36px * var(--ts)); }
+.chooser .head.two span { color: var(--mist); }
+.chooser .head.two .on { color: var(--gold); }
+[dir=rtl] .chooser .head span + span { margin-right: 64px; }
+[dir=ltr] .chooser .head span + span { margin-left: 64px; }
 .chooser .view { position: relative; margin: 10px -10px 0; padding: 10px; overflow: hidden; }
 .chooser .list { position: relative; transition: transform 160ms cubic-bezier(.2,.8,.2,1); }
 .item { position: relative; height: 68px; border-radius: 14px; padding: 0 24px; display: flex; align-items: center; font-size: calc(26px * var(--ts)); margin-bottom: 6px; }
-/* The ring sits in the 6px gap, and the focused item above its neighbours, so a chosen item below never covers it. */
+/* The ring sits in the 6px gap. */
 .item::after { border-radius: 20px; top: -5px; left: -5px; right: -5px; bottom: -5px; }
-.item.f { z-index: 1; }
 .chooser .at { font-size: calc(22px * var(--ts)); color: var(--mist); white-space: nowrap; }
-/* A colour scheme's sample. */
-.item .smp { flex: none; width: 40px; height: 40px; border-radius: 20px; border: 2px solid #D8B46A; box-sizing: border-box; display: flex; align-items: center; justify-content: center; }
-.item .smp i { width: 20px; height: 20px; border-radius: 10px; }
-[dir=rtl] .item .smp { margin-left: 20px; }
-[dir=ltr] .item .smp { margin-right: 20px; }
 /* Only focus fills a row; the current choice is gold words and a check at the end. */
-.item .itxt { flex: 1; min-width: 0; }
-.item .ichk { flex: none; display: none; }
-.item.chosen { color: var(--gold); font-weight: 500; }
-.item.chosen .ichk { display: block; }
+.itxt { flex: 1; min-width: 0; }
+.ichk { flex: none; display: none; }
+.chosen { color: var(--gold); font-weight: 500; }
+.chosen .ichk { display: block; }
 
 /* ---------------------------------------------------------------- screen off and the dim screen */
 .veil { z-index: 3; position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; background: #000; display: none; overflow: hidden; }
@@ -591,7 +605,7 @@ html[dir=ltr] #now .when { margin-top: 12px; }
 #now .hint { font-size: calc(22px * var(--ts)); color: var(--mist); margin-top: 20px; }
 
 /* Settings → Display → Screen and text size: three lines of choices beside Home's own lines at the size chosen. */
-.sizep { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; background: var(--lapis9); z-index: 1; }
+.sizep { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; background: var(--lapis9); z-index: 2; }
 .szline { box-sizing: border-box; width: 860px; height: 196px; padding: 20px 28px; border-radius: 16px; }
 .szline.f { background: var(--lapis8); }
 .szline .lb { font-size: 28px; font-weight: 500; }
@@ -601,6 +615,19 @@ html[dir=ltr] #now .when { margin-top: 12px; }
 .szline .chs span.on { background: var(--now-bg); color: var(--now-fg); }
 .szline.f .chs span.on { background: var(--focus-bg); color: var(--focus-fg); box-shadow: 0 0 0 4px var(--ring); }
 .szcard { box-sizing: border-box; width: 824px; padding: 32px 36px; border-radius: 16px; background: var(--side); border: 2px solid var(--line-faint); }
+/* Settings → Display → Colours: each scheme on this whole view as the remote reaches it, beside Home in miniature. */
+.look { color: var(--ink); }
+.hue { border-radius: 16px; padding: 0 28px 0 24px; display: flex; align-items: center; font-size: calc(28px * var(--ts)); }
+.hue::after { border-radius: 26px; }
+/* A scheme's sample: a disc in its ground, ringed in gold, with its raised colour inside. */
+.smp { flex: none; width: 44px; height: 44px; border-radius: 22px; border: 2px solid #D8B46A; box-sizing: border-box; display: flex; align-items: center; justify-content: center; }
+.smp i { width: 22px; height: 22px; border-radius: 11px; }
+.hue .itxt { margin: 0 20px; }
+.mini { border-radius: 18px; border: 2px solid var(--line); overflow: hidden; }
+.mini .screen { background: var(--lapis9) var(--lattice); transform-origin: 0 0; }
+/* The day's colours in it at night too. */
+html.night .look .cell.next .tag, html.night .look .cell.next .tm .m { color: inherit; }
+html.night .look .appicon img { filter: none; }
 /* A new version's card: its lines, then how the install goes. */
 .updcard .uline { font-size: calc(24px * var(--ts)); line-height: 1.4; margin-top: 10px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .updcard .ustate { font-size: calc(24px * var(--ts)); margin-top: 18px; color: var(--card-sub); }

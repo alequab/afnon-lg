@@ -1,5 +1,63 @@
 # Changelog
 
+## [Unreleased]
+
+From Afnon's `tcl-live` branch (alequab's fork, 40b39c6: its 0.10.0.1 and 0.10.0.2).
+
+### Changed
+- Live stays on while you use the launcher. Its sound goes on in Settings, All apps and Today's prayers, and its picture is
+  back with Home; it used to stop whenever Home was left. Another app, the radio and standby still stop it.
+- Live: Back no longer stops it, its Stop button does. Down from its buttons folds the picture away and shows the apps, with
+  the sound still on. The Live pill, which then names the mosque that is heard, or Back shows it again. The dim screen
+  names it too.
+- Live: after the adhan it connects again, as the radio does (Settings → Radio → After the adhan). The call to prayer used
+  to end it.
+- Live starts with the mosque watched last. It always started with Makkah.
+- Live: more room under the picture (24px, was 14) and between the buttons (32, was 24), clear of the key hints.
+- Settings → Display → Colours is a live view, as the text size is: each colour is on the whole screen, with Home in
+  miniature beside the list, as soon as the remote reaches it. OK keeps it, Back returns to the saved one. Before, a list
+  covered the screen, and each colour had to be saved and looked at on Home. While night mode is on it says that night mode
+  has colours of its own.
+- Home's arch: on a Friday Al-Kahf and the days to Ramadan show together, and in Ramadan Al-Kahf and the suhoor. One used
+  to hide the other.
+- Radio stations are quicker to try. Station opens on the list that has the current one, with the other list beside it
+  (◀▶). While the radio plays, OK plays a station and the list stays open for the next one. OK on the one that plays, or
+  Back, closes it.
+- ◀▶ move a list longer than eight rows by eight: the surahs, the adhan voices, the methods, the cities.
+
+### Fixed
+- The call to prayer: as its screen comes up, the keys do nothing for two and a half seconds, and no button is lit. They
+  were meant for the app that was on, and an OK pressed there just then stopped the adhan as it began. Then Stop is lit, as
+  before. The time counts from when the screen is seen, also when the TV is slow to bring Afnon to the front.
+- The reminder before a prayer and the fasting cards on Home wait the same way when they come up by themselves. An OK
+  pressed just then closed them unread.
+- Today's prayers: OK on a prayer opens its adhan's two choices, on the one it has now, so an extra OK never turns an adhan
+  off. One OK used to, without a word, and the screen opens on the next prayer: a double press on Home's button cost its
+  adhan. Sunrise, which has no adhan, no longer shows a bell to switch.
+- All apps: a double click of the Magic Remote on Uninstall removed the app before its question was seen. Lists hear no OK and
+  no click for their first 0.4 seconds now, the second half of a double press.
+- The same way, a quick OK after closing one of the open apps no longer closes them all, and OK pressed twice on Fasting
+  reminders no longer switches the first of them off.
+- The adhan voices: the list opens in silence, and a voice plays when the remote moves to it. It used to play the current
+  adhan aloud as it opened, at any hour. The hints say that moving plays them.
+- A fasting card opened from Home's chip closes as soon as the remote moves on, as well as with OK and Back.
+- The Home key also closes an update's card and a fasting card opened from its chip.
+- A focused row or tile is drawn over its neighbours. The next one covered the lower edge of its ring.
+- Magic Remote: the pointer lights and picks the rows of a list opened from Settings or from the radio card. It did neither.
+  A list that opens under the pointer keeps its own focus until the pointer really moves. Until then a click on another row
+  lights it, and one more picks it.
+- Screen and text size: an arrow at the end of a line no longer undoes a text size picked by hand, and the pointer's first
+  press on a choice that is lit already no longer closes the view.
+- Home's clock at its widest times ran under the Live pill in Indonesian, and in Arabic in the morning at the largest text.
+  The radio's word gives way after the network's name.
+- Live: a dropped stream's message was cut beside the buttons. The panel says it, and only the mosque's name is under it.
+- The dim screen's clock stays inside the arch at its widest times (10:00 AM, 10:49 PM).
+- Arabic: the two arrows in the key hints point outward, and the lines of Settings → Reminders keep off their rows' edges at
+  the largest text. The room direction's keys stand in their order: OK stood before 45°, and with Western digits the whole
+  line was mixed up.
+- Arabic on newer LG TVs and in the website's demo: a hint's last letter no longer joins the next hint's first («فتح» beside
+  «اضغط»). webOS 5 shapes each by itself and never showed it.
+
 ## [1.6.1] - 2026-12-23
 
 ### Changed

@@ -198,7 +198,7 @@ rule below holds in each. Night mode replaces them all. Mist must keep 4.5:1 on 
 **The Still Room Rule.** Home is always on in a living room: nothing on it changes every second until the last 15
 minutes before a prayer, when the arch turns Dawn Gold and the countdown shows its seconds.
 
-**The One Lamp Rule. Gold marks what matters now: the next prayer, the focused control, the sacred text. If a
+**The One Lamp Rule.** Gold marks what matters now: the next prayer, the focused control, the sacred text. If a
 second thing on the screen glows gold without being one of these, it is wrong.
 
 **The Plaster Is Now Rule.** A plaster fill means "current": the prayer whose time it is, the chosen segment, the
@@ -249,7 +249,7 @@ drawn at 1080p and scales down whole on a 720p panel.
 ### Named Rules
 **The No Empty Box Rule.** Every tile on Home opens something; a slot with nothing to open is not drawn.
 
-**The Courtyard Order Rule. Information that qualifies something sits beside it: the coming fast's chip on the date's
+**The Courtyard Order Rule.** Information that qualifies something sits beside it: the coming fast's chip on the date's
 line, a release's chip under Settings. Nothing floats free of what it is about.
 
 ## Elevation & Depth
@@ -295,11 +295,31 @@ line, its crown kept free for the verse. Outlines are 2px at rest (3px for the n
 - **Style:** Night Lapis, 24px corners, a 2px Lamp Gold border (3px Dawn Gold for Arafah), 640px wide at the top end of
   the screen, over any app. An icon, a small label above the title, the title in Amiri or Marcellus, details below.
 - **Behaviour:** a gold bar empties while it waits to hide (8–20s); never over the call to prayer or the screensaver;
-  never takes focus. Opened again from a chip it has no bar and stays until OK, Back or Home.
+  never takes focus. Opened again from a chip it has no bar and stays until OK, Back, Home or the remote moving on.
 
 ### Reminder card
-- **Style:** a Plaster card (24px corners, 6px lapis border) at the bottom end of Home, Night Lapis words; it takes
-  focus with two buttons (Got it, Today's prayers) until one is pressed or Back.
+- **Style:** a Plaster card (24px corners, 6px lapis border) at the bottom end of Home, Night Lapis words; after a pause of
+  two and a half seconds with nothing lit it takes focus with two buttons (Got it, Today's prayers) until one is pressed or
+  Back. On plaster the focus ring takes the card's ink: a plaster ring would vanish.
+
+### Lists
+- **Style:** a Lapis Surface card (900px wide, 24px corners, 2px Gold Line outline) over a scrim, its title in Lamp Gold, up to
+  eight 68px rows, its own keys under them. The focused row is the gold tile; the current choice has gold words and a check
+  at its end, never a fill.
+- **Behaviour:** opens on the current choice. OK picks and closes, Back closes or goes a step back. With more than eight rows
+  it shows the position, and ◀▶ move it by eight.
+- **Two lists side by side** (the stations and the reciters): both names in the title, the open one gold, the other Mist; ◀▶ go
+  across, or a click on the other name, and the hints name the other one.
+- **What can be heard** is tried in the list: a voice plays as the remote moves to it, a station on OK while the radio plays,
+  and the list stays open.
+
+### Live panel
+- **Place:** the courtyard's width at 16:9 from 264px, under the dates, over the prayer strip and the app rows. Under it on one
+  line: the place and its state at the start; Full screen, the other mosque and Stop at the end, 24px below the picture and
+  32px apart. While it doesn't play the panel itself says why, and the line keeps the place only.
+- **Behaviour:** only Stop ends it. Back goes to the arch. Down from the buttons folds the picture away and shows the apps, with
+  the sound on and the place's name in the header pill; that pill or Back shows it again. The dim screen stays away while the
+  picture shows. The sound goes on in the launcher's other screens, and it connects again after the adhan.
 
 ### The Arch (signature)
 The arch is always there: its crown holds Qur'an 4:103 in Amiri, then the next prayer, its countdown and its adhan time.
@@ -333,9 +353,32 @@ Mistakes made once on this launcher, each now a check before any UI change ships
   widest of the six). A font swap changes how big a size looks: Marcellus at 34px read smaller than Alexandria at 34px.
 - **Reserve for the widest content, not today's.** The header was checked against 11:05 but collides at 12:58 م; a
   long Wi-Fi name or a playing station widens a pill. Guard with the worst case (MainActivity.fitHeader) and give up
-  words in a fixed order, never overlap.
-- **A longer list says so.** More than eight rows show where the focus is («3 / 12»).
-- **Signs beside Arabic.** A °, + or − in an Arabic line changes sides unless `T.signs` holds it.
+  words in a fixed order, never overlap. ص is wider than م, so measure both halves of the day. The dim screen's clock broke
+  the same way: 10:00 AM is 492px in its 400px column (fitted in `renderDream` now).
+- **A longer list says so.** More than eight rows show where the focus is («3 / 12»), and ◀▶ move it by eight
+  (`pageChooser`).
+- **Ten rows to a section at most**, and nine are better. With ten (Reminders) the largest text leaves Arabic lines 2.5px to
+  their row's edges.
+- **Signs beside Arabic.** A °, + or − in an Arabic line changes sides unless `T.signs` holds it, and so do the two arrows of
+  ◀▶ (`T.arrows`).
+- **What opens can be left.** Back closes it, the Home key closes it (`goHome`), and the remote never moves under it: an arrow
+  either works inside it or closes it. Closed, the focus is back on what opened it.
+- **An extra OK costs nothing.** Every screen opens with something focused, and a double press lands on it. What it does there
+  must be harmless, or open a list on the current choice; never switch something off. What comes up by itself (the call to
+  prayer, Home's reminder and fasting cards) waits before it takes keys, with nothing lit: they were meant for what was on
+  (`PAUSE_MS`), counted from when it is seen. A list hears no OK and no click for its first 0.4 s, the second half of a double
+  press (`DOUBLE_MS`): "Uninstall" of one list lay under "Uninstall" of the list that asks.
+- **Nothing sounds by being opened.** A list whose rows are heard plays what the remote moves to, not the row it opens on.
+- **Focus is on top.** A focused tile is raised (css `.t.f`, z-index 1) so the next one can't cover its ring. What is laid over
+  a screen stands higher: 2 for full-screen video, a view over Settings, the radio card and a list, 3 for a card.
+- **Show a choice where it counts.** A choice about looks (text size, colours) is seen on the whole screen beside Home in
+  miniature as the remote reaches it, and saved only by OK. A radio station is tried in its list: while the radio plays, OK
+  plays it and the list stays.
+- **Both things true, both shown.** When two lines want one place (Al-Kahf and the days to Ramadan), they share it
+  (`dayNote`), the longer one in a short form if it must.
+- **Try it with the pointer too.** Every list and view: a row lights under the pointer and a click picks it. A list that opens under
+  the pointer keeps its own focus until the pointer really moves (24px, `ch.under`), as a hand trembles. A press never picks a
+  row that wasn't lit: it lights it first.
 - **A long name, in this order:** smaller down to 20px, then a second line on a favourite, then cut.
 - **Two answers never start with the same word.** «إلغاء» beside «إلغاء التثبيت» reads alike: name what each one does.
 - **Look on the TV, not only the PC.** On Afnon the tag pressing on the prayer name showed only on the 720p panel; on

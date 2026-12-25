@@ -36,6 +36,9 @@
    */
   T.signs = function (s) { return this.ar ? String(s).replace(/[°+−-]/g, '\u200e$&\u200e') : String(s); };
 
+  /** ◀▶ point outward in an Arabic line too: without the marks the two change places there («▶◀»). */
+  T.arrows = function (s) { return this.ar ? '\u200e' + s + '\u200e' : s; };
+
   /** The " · " between parts of a line; a comma where "·" would sit beside Eastern digits. */
   T.sep = function () { return this.d(' · '); };
 
@@ -52,6 +55,8 @@
   T.jumuahLabel = function () { return this.ar ? 'صلاة الجمعة' : "JUMU'AH"; };
   T.jumuah = function () { return this.ar ? 'الجمعة' : "Jumu'ah"; };
   T.kahf = function () { return this.ar ? 'سورة الكهف اليوم' : 'Surat Al-Kahf today'; };
+  /** Beside something else on the arch's line (dayNote in app.js), which has no room for both in full in English. */
+  T.kahfShort = function () { return this.ar ? 'سورة الكهف اليوم' : 'Al-Kahf today'; };
   T.iftarIn = function () { return this.ar ? 'الإفطار بعد' : 'IFTAR IN'; };
   T.iftar = function () { return this.ar ? 'الإفطار' : 'Iftar'; };
   T.iftarTag = function () { return this.ar ? 'الإفطار' : 'IFTAR'; };
@@ -259,10 +264,10 @@
     if (s === 3) return this.ar ? 'تعذّر تشغيل البث' : "Couldn't play the live stream";
     return this.ar ? 'جارٍ الاتصال…' : 'Connecting…';
   };
-  T.liveNote = function () {
-    return this.ar ? 'بث مباشر من قناتي القرآن الكريم والسنة النبوية على منصة الأولى · يتوقف عند مغادرة الرئيسية'
-      : 'Live from the Quran and Sunnah channels on Aloula · stops when you leave Home';
-  };
+  // Home's hints while the panel shows: to it from the arch, from its buttons down to the apps, and back to it once folded away.
+  T.hintLive = function () { return this.ar ? '◀  مباشر' : '▶  Live'; };
+  T.hintAppsDown = function () { return this.ar ? '▼  التطبيقات' : '▼  Apps'; };
+  T.hintBackLive = function () { return this.ar ? 'رجوع  مباشر' : 'Back  Live'; };
   T.fullScreen = function () { return this.ar ? 'ملء الشاشة' : 'Full screen'; };
   T.fullScreenHint = function () {
     return this.ar ? 'رجوع للخروج من ملء الشاشة     ▲▼  الجودة' : 'Back to exit full screen     ▲▼  Quality';
@@ -309,7 +314,7 @@
   T.sectionRadio = function () { return this.ar ? 'الإذاعة' : 'Radio'; };
   T.radioRowHelp = function (s) { return this.stationWhere(s) + (this.ar ? ' · تحتاج إلى الإنترنت' : ' · needs the internet'); };
   T.afterAdhanRow = function () { return this.ar ? 'بعد الأذان' : 'After the adhan'; };
-  T.afterAdhanHelp = function () { return this.ar ? 'تتوقف الإذاعة أثناء الأذان ثم…' : 'The radio pauses for the adhan, then…'; };
+  T.afterAdhanHelp = function () { return this.ar ? 'تتوقف الإذاعة والبث المباشر أثناء الأذان ثم…' : 'The radio and Live pause for the adhan, then…'; };
   T.afterAdhanChoices = function () { return this.ar ? ['تُستأنف', 'تبقى متوقفة'] : ['Resumes', 'Stays off']; };
 
   T.nowHint = function (minutes) {
@@ -605,6 +610,11 @@
   // Colour schemes (Settings → Display → Colours): themes() in the order of THEMES (app.js).
   T.themeRow = function () { return this.ar ? 'الألوان' : 'Colours'; };
   T.themeHelp = function () { return this.ar ? 'للوضع الليلي ألوانه الخاصة' : 'Night mode keeps its own colours'; };
+  /** Over the colours' live view: by day, and while night mode is on. */
+  T.themeLead = function () { return this.ar ? 'تنقّل بينها لترى كل لون على الشاشة قبل حفظه' : 'Move through them to see each one on the screen before you save it'; };
+  T.themeNight = function () {
+    return this.ar ? 'الوضع الليلي يعمل الآن بألوانه الخاصة، وهذه ألوان النهار' : 'Night mode is on, with its own colours. These are the colours for the day';
+  };
   T.themes = function () {
     return this.ar ? ['لازوردي', 'زمردي', 'زمردي داكن', 'فيروزي', 'عنابي', 'برقوقي', 'أسود الكسوة']
       : ['Lapis', 'Emerald', 'Deep emerald', 'Turquoise', 'Burgundy', 'Plum', 'Kiswa black'];
@@ -633,7 +643,13 @@
   T.clockHelp = function () { return this.ar ? '«التلفاز» يتبع إعداد الوقت في التلفاز' : '“TV” follows the TV\'s time setting'; };
   T.clocks = function () { return this.ar ? ['التلفاز', '12 س', '24 س'] : ['TV', '12 h', '24 h']; };
   T.hintMove = function () { return this.ar ? '▲▼  تنقل' : '▲▼  Move'; };
-  T.hintChange = function () { return this.ar ? '◀▶  تغيير القيمة' : '◀▶  Change value'; };
+  /** The adhan voices: moving plays them. */
+  T.hintListen = function () { return this.ar ? '▲▼  استماع' : '▲▼  Listen'; };
+  /** A list longer than it shows: as many rows at a time. */
+  T.hintFaster = function () { return this.arrows('◀▶') + (this.ar ? '  تنقل أسرع' : '  Move faster'); };
+  /** What lies beside the open list (the stations' other group). */
+  T.hintSide = function (what) { return this.arrows('◀▶') + '  ' + what; };
+  T.hintChange = function () { return this.arrows('◀▶') + (this.ar ? '  تغيير القيمة' : '  Change value'); };
   T.hintChoose = function () { return this.ar ? 'OK  اختيار' : 'OK  Choose'; };
   T.hintBackMenu = function () { return this.ar ? 'رجوع  القائمة' : 'Back  Menu'; };
   T.qibla = function () { return this.ar ? 'القبلة' : 'QIBLA'; };
@@ -677,7 +693,11 @@
     return this.ar ? 'قف مواجهًا للتلفاز، وافتح تطبيق البوصلة في هاتفك وأمسكه مستويًا أمامك، ثم اضبط الرقم هنا على ما تقرؤه. يكفي ذلك مرة واحدة ما دام التلفاز في مكانه.'
                    : 'Stand facing the TV, open the compass app on your phone and hold it flat in front of you, then set the number here to what it reads. Once is enough while the TV stays where it is.';
   };
-  T.roomKeys = function () { return this.d(this.ar ? '◀ ▶  ' + this.signs('5°') + '     ▲ ▼  ' + this.signs('45°') + '     OK  حفظ     رجوع  إلغاء' : '◀ ▶  5°     ▲ ▼  45°     OK  Save     Back  Cancel'); };
+  T.roomKeys = function () {
+    // \u200f ends each part: without it the arrows, the degrees and OK make one left-to-right run, and change places.
+    return this.d(this.ar ? this.arrows('◀ ▶') + '\u200f  ' + this.signs('5°') + '\u200f     ▲ ▼  ' + this.signs('45°') + '\u200f     OK  حفظ     رجوع  إلغاء'
+      : '◀ ▶  5°     ▲ ▼  45°     OK  Save     Back  Cancel');
+  };
   T.hintQibla = function () { return this.ar ? '◀  القبلة' : '▶  Qibla'; };
   T.hintTimes = function () { return this.ar ? '▶  المواقيت' : '◀  Times'; };
   // LG: Home's courtyard keys toward the radio card and Settings.
@@ -795,8 +815,8 @@
     "look1": ["صلاة بصلاة", "One prayer at a time"],
     "look2": ["شريط اليوم", "Day band"],
     "hintLook": ["OK  الشكل التالي: %s", "OK  Next look: %s"],
-    "hintMoveLR": ["◀ ▶  التنقّل", "◀ ▶  Move"],
-    "hintPrayer": ["◀ ▶  الصلاة السابقة والتالية", "◀ ▶  Previous and next prayer"],
+    "hintMoveLR": ["\u200e◀ ▶\u200e  التنقّل", "◀ ▶  Move"],
+    "hintPrayer": ["\u200e◀ ▶\u200e  الصلاة السابقة والتالية", "◀ ▶  Previous and next prayer"],
     "hintBack": ["رجوع  مواقيت اليوم", "Back  Today's prayers"],
     "hintNow": ["رجوع  الآن", "Back  Now"],
     "hintDetails": ["تفاصيل اليوم: أوقات النهي والاختيار", "Day in detail: forbidden and chosen times"]
@@ -1036,7 +1056,7 @@
 
   /** The strings with a word that American English spells differently, when the city is in the United States. */
   var US = ['fav', 'hintFavs', 'favNote', 'notFav', 'moveEarlier', 'moveLater', 'putInPlaceOf', 'addFav', 'removeFav',
-    'nightHelp', 'themeRow', 'themeHelp', 'favIconsRow'];
+    'nightHelp', 'themeRow', 'themeHelp', 'themeNight', 'favIconsRow'];
   function american(f) {
     return function () {
       return f.apply(this, arguments).replace(/avourite/g, 'avorite').replace(/AVOURITE/g, 'AVORITE').replace(/olour/g, 'olor');
@@ -1100,7 +1120,7 @@
     ref: function () { return this.d('QS An-Nisa 4:103'); },
     nextPrayer: say('SALAT BERIKUTNYA'), today: say('Hari ini & Kiblat'), settings: say('Pengaturan'),
     fav: say('FAVORIT'), more: say('LAINNYA'), adhanAt: say('Azan pukul'), nowTag: say('KINI'), nextTag: say('BERIKUT'),
-    jumuahLabel: say('SALAT JUMAT'), jumuah: say('Jumat'), kahf: say('Surah Al-Kahfi hari ini'),
+    jumuahLabel: say('SALAT JUMAT'), jumuah: say('Jumat'), kahf: say('Surah Al-Kahfi hari ini'), kahfShort: say('Al-Kahfi hari ini'),
     iftarIn: say('BERBUKA DALAM'), iftar: say('Berbuka'), iftarTag: say('BERBUKA'), suhoorTag: say('IMSAK'),
     suhoorTomorrow: function (time) { return this.d('Sahur besok hingga ' + time); },
     suhoorEnds: function (time) { return this.d('Sahur hingga ' + time); },
@@ -1133,6 +1153,7 @@
       if (s === 1 && dropped) return 'Terputus, menghubungkan lagi…';
       return s === 2 ? 'Mengudara' : s === 3 ? 'Siaran langsung tidak bisa diputar' : 'Menghubungkan…';
     },
+    hintLive: say('▶  Langsung'), hintAppsDown: say('▼  Aplikasi'), hintBackLive: say('Kembali  Langsung'),
     fullScreen: say('Layar penuh'), fullScreenHint: say('Kembali untuk keluar dari layar penuh     ▲▼  Kualitas'), quality: say('Kualitas'),
     screenOffNote: function () { return this.d('Layar mati, radio tetap diputar · tekan tombol apa saja untuk kembali'); },
     radioDarkRow: say('Matikan layar saat mendengarkan'), radioDarkHelp: say('Radio tetap diputar'),
@@ -1141,7 +1162,7 @@
     radioNoteLg: function () { return this.d('Diputar selama Afnon terbuka · berhenti saat Anda keluar'); },
     hintClose: say('Kembali  Tutup'), sectionRadio: say('Radio'),
     radioRowHelp: function (s) { return this.stationWhere(s) + ' · perlu internet'; },
-    afterAdhanRow: say('Setelah azan'), afterAdhanHelp: say('Radio dijeda selama azan, lalu…'),
+    afterAdhanRow: say('Setelah azan'), afterAdhanHelp: say('Radio dan siaran langsung dijeda selama azan, lalu…'),
     afterAdhanChoices: function () { return ['Lanjut', 'Tetap mati']; },
     nowHint: function (minutes) {
       return this.d('Kembali untuk menutup · tertutup sendiri setelah ' + (minutes === 0 ? 'azan' : minutes + ' mnt'));
@@ -1234,6 +1255,8 @@
     language: say('Bahasa'), languageHelp: say('“TV” mengikuti bahasa TV'), digits: say('Angka'), clockRow: say('Jam'),
     clockHelp: say('“TV” mengikuti pengaturan waktu TV'), clocks: function () { return ['TV', '12 j', '24 j']; },
     themeRow: say('Warna'), themeHelp: say('Mode malam punya warnanya sendiri'),
+    themeLead: say('Pilih satu per satu untuk melihat warnanya di layar sebelum disimpan'),
+    themeNight: say('Mode malam sedang aktif dengan warnanya sendiri. Ini warna untuk siang hari'),
     themes: function () { return ['Lazuardi', 'Zamrud', 'Zamrud tua', 'Pirus', 'Merah anggur', 'Ungu plum', 'Hitam kiswah']; },
     nightRow: say('Mode malam'), nightHelp: say('Warna lebih tenang dan redup untuk menonton di malam hari'),
     nightOn: say('Nyalakan mode malam'), nightOff: say('Matikan mode malam'), saverRow: say('Layar redup'),
@@ -1243,7 +1266,7 @@
     saverResume: function (ref) { return 'Lanjutkan dari ' + ref; },
     saverTimeRow: say('Waktu dan salat berikutnya di bawah ayat'), saverTimeHelp: say('Jika mati, hanya ayat yang tampil'),
     favIconsRow: say('Favorit hanya ikon'), favIconsHelp: say('Nama aplikasi tampil di petunjuk bawah layar'),
-    hintMove: say('▲▼  Pindah'), hintChange: say('◀▶  Ubah nilai'), hintChoose: say('OK  Pilih'), hintBackMenu: say('Kembali  Menu'),
+    hintMove: say('▲▼  Pindah'), hintListen: say('▲▼  Dengarkan'), hintFaster: say('◀▶  Pindah lebih cepat'), hintChange: say('◀▶  Ubah nilai'), hintChoose: say('OK  Pilih'), hintBackMenu: say('Kembali  Menu'),
     hintEdit: say('OK  Ubah'), hintSwitch: say('OK  Nyala/Mati'), hintToggle: say('OK  Nyala/Mati'), hintDone: say('Kembali  Selesai'),
     hintSave: say('OK  Simpan'), hintBackCancel: say('Kembali  Batal'), saved: say('✓  Tersimpan'),
     qibla: say('KIBLAT'), north: say('▲ Utara'), qiblaHint: say('Samakan utara pada kompas dengan utara sejati'),

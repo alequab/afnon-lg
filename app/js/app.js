@@ -85,6 +85,8 @@
     facing: -1, remind: 15, remindVoice: true, announce: true, adhan: true, callClose: 10,
     bells: [1, 0, 1, 1, 1, 1], voice: 'alafasy', voiceFajr: 'chebae_fajr', station: 'nablus', radioResume: true,
     radioDark: 0, night: false, liveQuality: 480, favs: null, favIcons: false,
+    // The mosque Live starts with: the one last switched to, Makkah (0) until then.
+    livePlace: 0,
     // Settings → Display: the colour scheme (THEMES), what the dim screen shows (SAVERS), whether the time stands under
     // a verse, and the last verse shown in each order ("surah:ayah").
     theme: 'lapis', saver: 'prayer', saverTime: true, saverVerse: '1:1', saverRevelation: '96:1',
@@ -111,7 +113,7 @@
   var FRESH = false;
   try { FRESH = localStorage.getItem('afnon') === null; } catch (e) { /* no storage: never asked */ }
   var LOCALES = ['system', 'ar', 'en', 'id'];
-  /** Colour schemes (css/afnon.css, html.th-…), with each one's ground and raised colour for its sample in the list. */
+  /** Colour schemes (css/afnon.css, .th-…), with each one's ground and raised colour for its sample (openColours). */
   var THEMES = ['lapis', 'emerald', 'deep-emerald', 'turquoise', 'burgundy', 'plum', 'kiswa'];
   var SAMPLES = [['#0C1B33', '#1A3360'], ['#003C1F', '#015C32'], ['#012213', '#004027'], ['#002A33', '#044754'],
     ['#3A0F16', '#671826'], ['#30142E', '#562253'], ['#1B1B1B', '#353535']];
@@ -314,7 +316,7 @@
     return e;
   }
   function setHints(e, list) {
-    for (var i = 0; i < 3; i++) {
+    for (var i = 0; i < e.childNodes.length; i++) {
       var s = e.childNodes[i];
       setText(s, list[i] || '');
       s.style.display = list[i] ? '' : 'none';
@@ -367,6 +369,28 @@
   /** Whether focus can go back to e: still on the page and on screen (a card may have closed, a list or tile gone). */
   function usable(e) {
     return !!e && document.body.contains(e) && !e.closest('.screen:not(.on)') && !!e.offsetParent && e.style.visibility !== 'hidden';
+  }
+
+  // ---------------------------------------------------------------- what comes up by itself
+
+  /**
+   * The call to prayer, and Home's reminder and fasting cards, come up by themselves. For this long the keys do nothing there and
+   * no button is lit: they were meant for what was on. An OK pressed just then stopped the adhan as it began, or closed a card
+   * unread (Afnon's Screen.PAUSE_MS). For a call that opens before its screen is seen, it starts again then (reveal,
+   * visibilitychange).
+   */
+  var PAUSE_MS = 2500;
+  /** What gets the focus once the pause is over; null when there is no pause. */
+  var pauseFor = null, pauseTimer = 0;
+  function pauseKeys(e) {
+    blur();
+    pauseFor = e;
+    clearTimeout(pauseTimer);
+    pauseTimer = setTimeout(function () {
+      var to = pauseFor;
+      pauseFor = null;
+      if (usable(to)) focus(to);
+    }, PAUSE_MS);
   }
 
   // ---------------------------------------------------------------- screens
@@ -442,7 +466,6 @@
     a.sub.style.fontSize = fs(subSize);
     a.sub.style.marginTop = subGap + 'px';
     a.sub2 = el('div', 'sub2', info);
-    a.sub2.style.fontSize = fs(24);
     a.sub2.style.color = sub2Color;
     a.sub2.style.marginTop = sub2Gap + 'px';
     return a;
@@ -634,7 +657,12 @@
     soundA.pause();
     soundA.removeAttribute('src');
     soundA.load();
-    radioA.volume = 1;
+    soften(1);
+  }
+  /** The radio's or Live's volume, lowered under a spoken line. */
+  function soften(v) {
+    radioA.volume = v;
+    if (Live.v) Live.v.volume = v;
   }
   function soundDone(ok) {
     var cb = Sound.onEnd;
@@ -648,7 +676,7 @@
   soundA.addEventListener('error', function () { if (Sound.kind && soundA.getAttribute('src') && soundA.error) soundDone(false); });
 
   /**
-   * A spoken line (Announce.java): before_/now_/end_ + the prayer, jumuah for Friday Dhuhr. The radio is lowered.
+   * A spoken line (Announce.java): before_/now_/end_ + the prayer, jumuah for Friday Dhuhr. The radio or Live is lowered.
    * Jumu'ah is said with Dhuhr's recordings for now (JUMUAH_CLIPS, as in the service): Lutfi Khamis recorded
    * Dhuhr's lines, and Jumu'ah's own are still the old computer voice. There is no end_jumuah at all.
    */
@@ -664,7 +692,7 @@
     if (JUMUAH_CLIPS && friday && prayer === DHUHR && kind !== 'end_') name = 'jumuah';
     // Lowered after it starts: a clip that replaces another first ends that one, which brings the radio back up.
     playSound('sounds/announce/' + kind + name + '.wav', 'clip');
-    radioA.volume = 0.3;
+    soften(0.3);
   }
 
   // ---------------------------------------------------------------- live from Makkah and Madinah (Live.java)
@@ -677,11 +705,13 @@
    * rendition's live list (three segments) in place of its six-hour DVR list (~3600, 300 KB, read every few
    * seconds). The CDN ties each rendition to the User-Agent that read the master; here both are the page's own.
    * A failure or a drop connects again after 2, 5 and 10 s, then says so. The <video> exists only while one plays, so a stopped one holds no decoder.
+   * Its picture is on Home; its sound goes on in the other screens and with the picture folded away (Live.folded). Its Stop button
+   * ends it, and so does leaving Afnon or starting the radio; the call to prayer only pauses it.
    */
   var Live = {
-    OFF: 0, CONNECTING: 1, PLAYING: 2, FAILED: 3, CHANNELS: [7, 6],
+    OFF: 0, CONNECTING: 1, PLAYING: 2, FAILED: 3, PAUSED: 4, CHANNELS: [7, 6],
     API: 'https://aloula.faulio.com/api/v1.1/channels/',
-    state: 0, place: -1, gen: 0, renditions: [], height: 0, v: null, timer: 0, since: 0, full: false,
+    state: 0, place: -1, gen: 0, renditions: [], height: 0, v: null, timer: 0, since: 0, full: false, folded: false,
     switching: false, refetched: false, tries: 0, had: false, good: 0, listeners: []
   };
   /** Seconds before each new try. */
@@ -707,11 +737,31 @@
     return pick;
   }
 
-  /** Stops whatever plays (the radio too) and starts Makkah (0) or Madinah (1). */
+  /** Which of the two is on (0 or 1), also while it connects or waits for the adhan; -1 for none. */
+  function liveHeard() { return Live.state === Live.FAILED ? -1 : Live.place; }
+  /** Its picture is on the screen: someone is watching it. */
+  function liveShown() { return liveHeard() >= 0 && screen === home && !Live.folded; }
+
+  /** Stops whatever plays (the radio too) and starts Makkah (0) or Madinah (1), with its picture. */
   function liveStart(which) {
     liveRelease();
     if (Radio.wanted) radioStop();
     Live.place = which;
+    Live.folded = false;
+    liveConnect();
+  }
+  /** The adhan (or a preview) takes the sound: a live stream can't pause, so it lets go and connects again after, as the radio. */
+  function liveHold() {
+    if (Live.state !== Live.CONNECTING && Live.state !== Live.PLAYING) return false;
+    liveRelease();
+    liveSet(Live.PAUSED);
+    return true;
+  }
+  function liveResume(resume) {
+    if (Live.state !== Live.PAUSED) return;
+    if (resume) liveConnect(); else liveStop();
+  }
+  function liveConnect() {
     Live.renditions = [];
     Live.height = 0;
     Live.switching = Live.refetched = Live.had = false;
@@ -828,7 +878,7 @@
     liveSet(Live.CONNECTING);
     Live.timer = setTimeout(function () { Live.since = Date.now(); liveFetch(S.liveQuality); }, LIVE_AGAIN[Live.tries++] * 1000);
   }
-  /** Stops and releases everything; Home's strip and radio card come back. */
+  /** Stops and releases everything; Home's strip and apps come back. */
   function liveStop() {
     if (Live.place < 0) return;
     liveRelease();
@@ -845,10 +895,9 @@
     show: function () {
       var from = home.from;
       home.from = null;
-      if (!home.card) focus(usable(from) ? from : home.foot);
+      focus(home.card ? home.cardOk : usable(from) ? from : home.foot);
     },
-    // The live video plays only on Home: Today's prayers, Settings, the call or the black screen stop it.
-    hide: function () { liveStop(); home.from = home.card ? null : cur; }
+    hide: function () { home.from = home.card ? null : cur; }
   };
 
   function buildHome() {
@@ -914,15 +963,15 @@
 
     // Live, Radio and Wi-Fi side by side, ending 20px before the night button (MainActivity).
     var pills = home.pills = placeEnd(el('div', 'pills', e), 96 + 2 * (72 + 20), 56, null, 72);
-    // Live from Makkah and Madinah: its list picks one (or Stop while one is on).
+    // Live from Makkah and Madinah: OK starts the one watched last. Gold outline while it is on; folded away, it names which is heard.
     var livePill = home.livePill = el('div', 't pill livepill', pills);
     livePill.appendChild(icon('live', 30, 1.8));
     el('span', 'gap', livePill);
-    el('span', null, livePill, t.live());
+    home.liveLabel = el('span', null, livePill, t.live());
     livePill._ok = chooseLive;
     livePill._focus = function () {
       setArchFocused(false);
-      setHints(home.hints, [t.hintOk(Live.place < 0 ? t.livePlaces()[0] : t.liveTitle())]);
+      setHints(home.hints, [t.hintOk(Live.place < 0 ? t.livePlaces()[S.livePlace] : Live.folded ? t.livePlaces()[Live.place] : t.liveTitle())]);
     };
     // Radio: a broadcast icon and «الإذاعة» when off; level bars and its state (gold outline) when on. OK opens its card.
     var radioPill = home.radioPill = el('div', 't pill livepill', pills);
@@ -931,8 +980,10 @@
     home.pillBars = bars(radioPill, 3, 22, 22);
     home.pillBars.style.margin = '0 4px';
     home.pillBars.style.color = 'var(--gold)';
-    el('span', 'gap', radioPill);
+    home.radioGap = el('span', 'gap', radioPill);
     home.pillLabel = el('span', null, radioPill, t.radio());
+    // Its name under it when the header has room for the icon only, as the network's (fitHeader).
+    el('span', 'gname', radioPill, t.radio());
     radioPill._ok = openRadioCard;
     radioPill._focus = function () { setArchFocused(false); setHints(home.hints, [t.hintOk(t.station(station()))]); };
     // Wi-Fi: the network's name; OK opens the TV's network settings.
@@ -958,7 +1009,11 @@
     buildRadioCard(e);
     home.hints = hintsEl(e, 760, 962);
 
-    foot._focus = function () { setArchFocused(true); setHints(home.hints, [t.hintOk(home.setClock ? t.clockSet() : t.today()), t.hintApps(), Live.place < 0 ? t.hintOpenApps() : '']); };
+    foot._focus = function () {
+      setArchFocused(true);
+      setHints(home.hints, [t.hintOk(home.setClock ? t.clockSet() : t.today()), Live.place >= 0 && !Live.folded ? t.hintLive() : t.hintApps(),
+        Live.folded ? t.hintBackLive() : t.hintOpenApps()]);
+    };
     gear._focus = function () { setArchFocused(false); setHints(home.hints, [t.hintOk(t.settings())]); };
     home.header = [livePill, radioPill, wifi, night, gear];
     home.ready = true;
@@ -982,7 +1037,8 @@
   /**
    * The clock and the header pills share a row 880px wide: with the radio connecting and a long network name the pills
    * ran over the clock (by 108px at 12:58, in both languages). The clock keeps the room of its widest time, so nothing
-   * moves as the minutes pass; the network's name gives way: shorter, then only its icon (Afnon's fitHeader).
+   * moves as the minutes pass; the network's name gives way: shorter, then only its icon; then the radio's word, when Live,
+   * folded away, names its mosque (Afnon's fitHeader).
    */
   var HEADER_W = 1920 - 96 - 2 * (72 + 20) - 760, HEADER_GAP = 28, SSID_MIN = 70;
   function fitHeader() {
@@ -990,25 +1046,32 @@
     if (!home.clockW) {
       var c = timeEl(home.el, 'clock disp num tnum');
       c.style.cssText = 'position:absolute;visibility:hidden';
-      // 0 is Marcellus's widest digit; Amiri's Eastern ones vary too.
+      // 0 is Marcellus's widest digit; Amiri's Eastern ones vary too, and ص is wider than م.
       (h24 ? ['20:00', '20:58'] : ['10:00', '12:58']).forEach(function (s) {
         c.firstChild.nodeValue = t.d(s) + (h24 ? '' : ' ');
-        c.lastChild.firstChild.nodeValue = h24 ? '' : t.ampm(false);
-        home.clockW = Math.max(home.clockW || 0, c.offsetWidth);
+        [true, false].forEach(function (am) {
+          c.lastChild.firstChild.nodeValue = h24 ? '' : t.ampm(am);
+          home.clockW = Math.max(home.clockW || 0, c.offsetWidth);
+        });
       });
       home.el.removeChild(c);
     }
     var name = home.wifiName;
-    name.style.display = home.wifiGap.style.display = '';
+    function iconOnly(pill, word, gap, on) {
+      word.style.display = gap.style.display = on ? 'none' : '';
+      pill.classList.toggle('iconly', on);
+    }
+    function tooWide() { return home.clockW + HEADER_GAP + home.pills.offsetWidth - HEADER_W; }
+    iconOnly(home.wifi, name, home.wifiGap, false);
+    iconOnly(home.radioPill, home.pillLabel, home.radioGap, false);
     name.style.maxWidth = '';
-    home.wifi.classList.remove('iconly');
-    var over = home.clockW + HEADER_GAP + home.pills.offsetWidth - HEADER_W;
+    var over = tooWide();
     if (over <= 0) return;
     var room = name.offsetWidth - over;
     if (room >= SSID_MIN) name.style.maxWidth = room + 'px';
     else {
-      name.style.display = home.wifiGap.style.display = 'none';
-      home.wifi.classList.add('iconly');
+      iconOnly(home.wifi, name, home.wifiGap, true);
+      if (tooWide() > 0) iconOnly(home.radioPill, home.pillLabel, home.radioGap, true);
     }
   }
 
@@ -1126,15 +1189,15 @@
   }
 
   /**
-   * The live panel: 16:9 across the courtyard where the prayer strip and the radio card were (they come back when
-   * it stops); the clock, dates and arch stay. Under it the place and state, Full screen, the other mosque and
-   * Stop. Full screen lays the same <video> over the whole screen.
+   * The live panel: 16:9 across the courtyard where the prayer strip and the apps were (they come back when it stops or is folded
+   * away); the clock, dates and arch stay. Under it, 24px below, the place and state, Full screen, the other mosque and Stop, whose
+   * rings keep clear of the picture and the hint line. Full screen lays the same <video> over the whole screen.
    */
   function buildLivePanel(parent) {
-    home.panel = place(el('div', 'livepanel', parent), 760, 280, 1064, 598);
+    home.panel = place(el('div', 'livepanel', parent), 760, 264, 1064, 598);
     home.panelMsg = el('div', 'msg', home.panel);
     home.fullHint = el('div', 'fullhint', home.panel, t.fullScreenHint());
-    var bar = home.liveBar = place(el('div', 'livebar', parent), 760, 892, 1064, 60);
+    var bar = home.liveBar = place(el('div', 'livebar', parent), 760, 886, 1064, 56);
     home.liveWords = el('div', 'words nowrap', bar);
     function btn(iconName, label, ok) {
       var b = el('div', 't rbtn', bar);
@@ -1142,13 +1205,17 @@
       el('span', 'gap', b);
       b._label = el('span', null, b, label);
       b._ok = ok;
-      b._focus = function () { setArchFocused(false); setHints(home.hints, [t.hintOk(b._label.textContent)]); };
+      b._focus = function () { setArchFocused(false); setHints(home.hints, [t.hintOk(b._label.textContent), t.hintAppsDown()]); };
       return b;
     }
     home.lFull = btn('expand', t.fullScreen(), function () {
       if (Live.state === Live.FAILED) liveStart(Live.place); else liveFull(true);
     });
-    home.lOther = btn('live', '', function () { liveStart(1 - Live.place); });
+    home.lOther = btn('live', '', function () {
+      S.livePlace = 1 - Live.place;
+      saveSettings();
+      liveStart(S.livePlace);
+    });
     home.lStop = btn('stop', t.radioStop(), function () { liveStop(); focus(home.livePill); });
     Live.listeners.push(styleLive);
   }
@@ -1473,22 +1540,28 @@
     });
   }
 
-  /** Puts Home in step with the live video: the panel or the strip and radio card, and its words. */
+  /** Puts Home in step with the live video: the panel or the strip and the apps, its pill and its words. */
   function styleLive() {
-    var on = Live.place >= 0;
-    home.el.classList.toggle('living', on);
+    var on = Live.place >= 0, heard = liveHeard() >= 0, places = t.livePlaces(), word = home.liveLabel._t;
+    if (!on) Live.folded = false;
+    home.el.classList.toggle('living', on && !Live.folded);
+    home.livePill.classList.toggle('on', heard);
+    setText(home.liveLabel, heard && Live.folded ? places[Live.place] : t.live());
+    if (home.liveLabel._t !== word) fitHeader();
+    if (cur === home.livePill) cur._focus();
     if (!on) {
       liveFull(false);
       if (cur === home.lFull || cur === home.lOther || cur === home.lStop) focus(home.livePill);
       return;
     }
-    var places = t.livePlaces();
     var failed = Live.state === Live.FAILED, status = t.liveStatus(Live.state, Live.had);
     setText(home.lFull._label, failed ? t.tryAgain() : t.fullScreen());
     if (cur === home.lFull) cur._focus();
-    setText(home.liveWords, places[Live.place] + t.sep() + status +
-      (Live.state === Live.PLAYING && Live.height ? t.sep() + t.d(Live.height + 'p') : ''));
+    // While it doesn't play the panel itself says why: here, beside the buttons, the words were cut.
+    setText(home.liveWords, places[Live.place] + (Live.state !== Live.PLAYING ? '' : t.sep() + status + (Live.height ? t.sep() + t.d(Live.height + 'p') : '')));
     setText(home.lOther._label, places[1 - Live.place]);
+    if (cur === home.lOther) cur._focus();
+    if (home.liveWords.clientWidth) fit(home.liveWords, 24, 20, home.liveWords.clientWidth, '400 Xpx Alexandria');
     setText(home.panelMsg, Live.state === Live.PLAYING ? '' : status);
     home.panelMsg.style.display = Live.state === Live.PLAYING ? 'none' : '';
   }
@@ -1506,12 +1579,19 @@
   }
 
   /**
-   * The Live pill (as Afnon's TCL build now does): with nothing on it plays Makkah at once; with a mosque on it goes
-   * down to the buttons under the panel (Full screen, the other mosque, Stop). A failed stream is tried again.
+   * The Live pill (as Afnon's TCL build now does): with nothing on it plays the mosque watched last at once; with one on it goes
+   * down to the buttons under the panel (Full screen, the other mosque, Stop), and shows a folded picture again. A failed stream is
+   * tried again.
    */
   function chooseLive() {
-    if (Live.place < 0 || Live.state === Live.FAILED) liveStart(Live.place < 0 ? 0 : Live.place);
-    focus(home.lFull);
+    if (Live.place < 0 || Live.state === Live.FAILED) liveStart(Live.place < 0 ? S.livePlace : Live.place);
+    liveFold(false);
+  }
+  /** The picture folds away and the apps come back, with the sound still on; or it is shown again, on its buttons. */
+  function liveFold(on) {
+    Live.folded = on;
+    styleLive();
+    focus(on ? tileNear(home.favs, home.lastFav || 0) || home.more[5] : home.lFull);
   }
 
   /** Full screen's quality list: each rendition with what an hour costs, the one playing chosen. */
@@ -1586,26 +1666,18 @@
     // When the next prayer's adhan is off (all of them, or its own bell), the arch says so instead of promising one:
     // «4:53 ص · الأذان متوقف · قلقيلية» (Afnon's design review).
     var adhanOn = S.adhan && S.bells[day.nextIndex];
-    var sub = (adhanOn ? t.adhanAt() + ' ' + nextTime : nextTime + t.sep() + t.bell(false)) + t.sep() + t.city(), sub2 = '';
+    var sub = (adhanOn ? t.adhanAt() + ' ' + nextTime : nextTime + t.sep() + t.bell(false)) + t.sep() + t.city(), sub2 = dayNote(day, now);
     if (day.friday && day.nextIndex === DHUHR) label = t.jumuahLabel();
-    // From 1 Rajab the days to Ramadan (Al-Kahf keeps the line on Fridays).
-    if (day.kahf) sub2 = t.kahf();
-    else if (day.toRamadan > 0) sub2 = t.ramadanIn(day.toRamadan);
-    if (day.ramadan) {
-      // At night, tonight's suhoor; by day Friday keeps Al-Kahf, and the suhoor is tomorrow's: none on the last day.
-      var fasting = now >= day.times[FAJR] && now < day.times[MAGHRIB], until = clockText(day.suhoorEnd);
-      if (!fasting) sub2 = t.suhoorEnds(until);
-      else if (!day.kahf) sub2 = day.ramadanTomorrow ? t.suhoorTomorrow(until) : '';
-      if (day.nextIndex === MAGHRIB) {
-        label = t.iftarIn();
-        name = t.iftar();
-        sub = t.prayerNames()[MAGHRIB] + ' ' + nextTime + t.sep() + t.city();
-      }
+    if (day.ramadan && day.nextIndex === MAGHRIB) {
+      label = t.iftarIn();
+      name = t.iftar();
+      sub = t.prayerNames()[MAGHRIB] + ' ' + nextTime + t.sep() + t.city();
     }
     setText(a.label, label);
     setText(a.name, name);
     setText(a.sub, t.d(sub));
     setText(a.sub2, t.d(sub2));
+    fit(a.sub2, 24, 20, 520, '400 Xpx Alexandria');
     a.sub2.style.display = sub2 ? '' : 'none';
 
     for (var i = 0; i < 6; i++) {
@@ -1625,6 +1697,19 @@
   }
 
   /**
+   * The arch's second line: all that the day brings, side by side (one used to hide the other). Al-Kahf on a Friday, the days to
+   * Ramadan from 1 Rajab, and in Ramadan the suhoor: tonight's at night, by day tomorrow's, and none on the last day.
+   */
+  function dayNote(day, now) {
+    var notes = [], fasting = now >= day.times[FAJR] && now < day.times[MAGHRIB], until = clockText(day.suhoorEnd);
+    if (day.toRamadan > 0) notes.push(t.ramadanIn(day.toRamadan));
+    if (day.ramadan && !fasting) notes.push(t.suhoorEnds(until));
+    else if (day.ramadan && day.ramadanTomorrow) notes.push(t.suhoorTomorrow(until));
+    if (day.kahf) notes.unshift(notes.length ? t.kahfShort() : t.kahf());
+    return notes.join(t.sep());
+  }
+
+  /**
    * A cell's tag keeps to one line (SUHOOR and BERBUKA are the longest): the text-size step goes first, down to 20px,
    * then the space between its capitals.
    */
@@ -1634,10 +1719,10 @@
     for (var gap = 0.18; !rtl && gap > 0 && e.scrollWidth > e.clientWidth; gap -= 0.02) e.style.letterSpacing = gap.toFixed(2) + 'em';
   }
 
-  /** The six times share the largest size (44 to 30px) at which the widest of them, ص/م and all, fits its cell. */
-  function fitCells() {
+  /** The six times share the largest size (44 to 30px) at which the widest of them, ص/م and all, fits its cell. away: also while Home isn't on. */
+  function fitCells(away) {
     var key = home.cells.map(function (c) { return c.tm._t + c.cls; }).join();
-    if (home.cellsKey === key || !home.el.classList.contains('on') || !home.cells[0].el.offsetWidth) return;
+    if (home.cellsKey === key || !away && !home.el.classList.contains('on') || !home.cells[0].el.offsetWidth) return;
     home.cellsKey = key;
     var px = 46, over;
     do {
@@ -1674,9 +1759,9 @@
       return;
     }
     if (k === KEY.BACK) {
-      // Back stops the live video, then returns focus to the arch, then lists the open apps to close them. Afnon is
-      // the Home screen: it never leaves.
-      if (Live.place >= 0) { liveStop(); focus(home.foot); }
+      // Back shows a folded picture again, then returns focus to the arch, then lists the open apps to close them. It never
+      // stops the live video, which ended by accident that way: its Stop button does. Afnon is the Home screen: it never leaves.
+      if (Live.folded) liveFold(false);
       else if (cur !== home.foot) focus(home.foot);
       else openRunning();
       return;
@@ -1685,8 +1770,9 @@
     var toEnd = (k === KEY.RIGHT) !== rtl, toStart = (k === KEY.LEFT) !== rtl;
     if (k !== KEY.LEFT && k !== KEY.RIGHT) toEnd = toStart = false;
     var up = k === KEY.UP, down = k === KEY.DOWN, to = null;
-    // While the live panel is on, its buttons stand where the two rows of apps were.
-    var living = Live.place >= 0;
+    // While the live panel shows, its buttons stand where the two rows of apps were. Down from them folds it away.
+    var living = Live.place >= 0 && !Live.folded;
+    if (down && (cur === home.lFull || cur === home.lOther || cur === home.lStop)) return liveFold(true);
     var head = home.header, hi = head.indexOf(cur), fi = home.favs.indexOf(cur), mi = home.more.indexOf(cur);
     // The header reaches the favourites' second, next-to-last and last tile, however many there are (four to six), and
     // the way back up from each of those lands on the button it came down from.
@@ -1934,7 +2020,7 @@
 
   // ---------------------------------------------------------------- the reminder card (mode "approach")
 
-  /** "Asr in 13 minutes" at the bottom end; it takes focus until Got it, Today's prayers or Back. */
+  /** "Asr in 13 minutes" at the bottom end; after a short pause (PAUSE_MS) it takes focus until Got it, Today's prayers or Back. */
   function showReminder() {
     if (!home.ready) return;
     if (home.card) dismissReminder();
@@ -1957,7 +2043,7 @@
     home.cardOk = ok;
     home.cardDay = go;
     home.cardReturn = cur;
-    focus(ok);
+    pauseKeys(ok);
     setHints(home.hints, [t.hintOk(t.apOk()), t.hintClose()]);
   }
   /** A card's title a little smaller if that keeps it to one line, rather than one word alone on a second. */
@@ -1972,6 +2058,8 @@
     if (!home.card) return;
     home.el.removeChild(home.card);
     home.card = null;
+    home.cardAsked = false;
+    if (pauseFor === home.cardOk) pauseFor = null;
     // Back to what had the focus: the fasting cards come and go by themselves, up to five times a day.
     if (screen === home) focus(usable(home.cardReturn) ? home.cardReturn : home.foot);
     home.cardReturn = null;
@@ -2006,7 +2094,7 @@
    * with Got it. Monday and Thursday are quiet (a smaller title and icon, as they come every week), but their first
    * card has its hadith too, like every other fast (Afnon has none for them). A fast on a Monday or Thursday
    * adds «يوافق يوم الاثنين، فاجمع فيه بين النيتين» and Ibn Baz's words. mode 'short' (the prayers after its first
-   * card): no hadith or source, 8 s; 'pinned' (from Home's chip): until Back, 2 minutes at most.
+   * card): no hadith or source, 8 s; 'pinned' (from Home's chip): until OK, Back or the remote moves on, 2 minutes at most.
    */
   function showFast(f, mode) {
     if (!home.ready) return;
@@ -2050,7 +2138,8 @@
     home.cardFor = f.suhoor;
     home.cardOk = home.cardDay = ok;
     home.cardReturn = cur;
-    focus(ok);
+    home.cardAsked = mode === 'pinned';
+    if (home.cardAsked) focus(ok); else pauseKeys(ok);
     setHints(home.hints, [t.hintOk(t.apOk()), t.hintClose()]);
     clearTimeout(home.cardTimer);
     home.cardTimer = setTimeout(function () { if (home.card === card) dismissReminder(); },
@@ -2082,6 +2171,8 @@
   function cardKey(k) {
     if (k === KEY.BACK) return dismissReminder();
     if (k === KEY.OK) return cur && cur._ok && cur._ok();
+    // A fast's card opened from its chip: the remote moving on closes it, or it stays over Home until OK or Back.
+    if (home.cardAsked && home.cardDay === home.cardOk) { dismissReminder(); return homeKey(k); }
     if (k === KEY.LEFT || k === KEY.RIGHT) focus(((k === KEY.RIGHT) !== rtl) ? home.cardDay : home.cardOk);
   }
 
@@ -2146,17 +2237,26 @@
     r.tm = timeEl(b, 'tm disp num');
     r.bell = el('div', 'bell', b);
     r.bell.appendChild(icon('bell', 26, 2));
-    b._ok = function () {
-      S.bells[i] = S.bells[i] ? 0 : 1;
+    // Sunrise has no adhan, so no bell promises one; its place stays, and the times keep their column.
+    if (i === SUNRISE) r.bell.style.visibility = 'hidden';
+    else b._ok = function () { openBell(i); };
+    b._focus = function () {
+      day.lastRow = i;
+      setHints(day.hints, (i === SUNRISE ? [] : [t.hintOk(t.bellToggle())]).concat(t.hintQibla(), t.hintBackHome()));
+    };
+    return r;
+  }
+  /**
+   * A prayer's adhan, on or off: a list that opens on what it is now, so pressing OK again and again changes nothing. One OK used
+   * to turn it off at once, and this screen opens on the next prayer: a double press on Home's button cost its adhan.
+   */
+  function openBell(i) {
+    openChooser(day.rows[i].nm._t, [t.bell(true), t.bell(false)], S.bells[i] ? 0 : 1, function (k) {
+      S.bells[i] = k === 0 ? 1 : 0;
       saveSettings();
       paintBell(i);
       configureService();
-    };
-    b._focus = function () {
-      day.lastRow = i;
-      setHints(day.hints, [t.hintOk(t.bellToggle()), t.hintQibla(), t.hintBackHome()]);
-    };
-    return r;
+    });
   }
 
   function paintBell(i) {
@@ -3429,7 +3529,7 @@
       if (set.onNav) focusNav(); else if (set.section === NEWS_S) focusNews(); else focusRow(set.rowIndex);
       askRoot();
     },
-    hide: function () { stopPreview(); set.editing = null; closeSize(); }
+    hide: function () { stopPreview(); set.editing = null; closeView(); }
   };
 
   function openSettings() { set.onNav = true; show('settings'); }
@@ -3575,11 +3675,8 @@
       { kind: SEG, label: t.clockRow, help: t.clockHelp, segs: function () { return digitsOf(t.clocks()); },
         selected: function () { return idx(['system', '12', '24'], S.clock, 0); },
         select: function (i) { S.clock = ['system', '12', '24'][i]; changed(true); } },
-      { kind: VALUE, label: t.themeRow, help: t.themeHelp, value: function () { return t.themes()[idx(THEMES, S.theme, 0)]; },
-        open: function () {
-          openChooser(t.themeRow(), t.themes(), idx(THEMES, S.theme, 0), function (i) { S.theme = THEMES[i]; saveSettings(); derive(); });
-          chooserSamples(SAMPLES);
-        } },
+      { kind: VALUE, label: t.themeRow, help: t.themeHelp, hint: t.hintOpen,
+        value: function () { return t.themes()[idx(THEMES, S.theme, 0)]; }, open: openColours },
       { kind: TOGGLE, label: t.nightRow, help: t.nightHelp, on: function () { return S.night; },
         set: function (b) { setNight(b); } },
       { kind: VALUE, label: t.saverRow,
@@ -3631,7 +3728,7 @@
 
   function call(fn) { return typeof fn === 'function' ? fn.call(t) : ''; }
 
-  /** The adhan recording for every prayer but Fajr, or for Fajr: a list that plays each voice as focus reaches it. */
+  /** The adhan recording for every prayer but Fajr, or for Fajr: a list that plays each voice as focus moves to it. */
   function voiceRow(fajr) {
     var key = fajr ? 'voiceFajr' : 'voice';
     function vname(id) {
@@ -3652,12 +3749,12 @@
 
   var previewHeld = false;
   function preview(id) {
-    if (!previewHeld) previewHeld = radioHold();
+    if (!previewHeld) previewHeld = radioHold() || liveHold();
     playSound('sounds/adhan/' + id + '.mp3', 'preview');
   }
   function stopPreview() {
     if (Sound.kind === 'preview') stopSound();
-    if (previewHeld) { previewHeld = false; radioResume(true); }
+    if (previewHeld) { previewHeld = false; radioResume(true); liveResume(true); }
   }
 
   /** A setting changed: save it; with `service`, tell the service (debounced) and recompute the day. */
@@ -3831,7 +3928,7 @@
    * the row is OK. Returns true when it handled the click.
    */
   function pointerSetting(target) {
-    if (set.size) { sizeClick(target); return true; }
+    if (set.view) { set.view.click(target); return true; }
     var rows = set.rows && set.rows[set.section];
     if (!rows) return false;
     for (var i = 0; i < rows.length; i++) {
@@ -3920,7 +4017,7 @@
    * start back to the sections. While a row is edited ◀▶ move its draft, OK saves and Back cancels.
    */
   function settingsKey(k) {
-    if (set.size) return sizeKey(k);
+    if (set.view) return set.view.key(k);
     var toEnd = (k === KEY.RIGHT) !== rtl;
     if (set.editing) {
       if (k === KEY.OK) stopEditing(true);
@@ -3960,7 +4057,16 @@
 
   // ---------------------------------------------------------------- the list chooser (cities, methods, voices…)
 
-  var ch = { on: false, items: [], index: 0, scroll: 0, back: null };
+  /** under: where the pointer was when the list came up, until it really moves. */
+  var ch = { on: false, items: [], index: 0, scroll: 0, back: null, since: 0, under: null };
+  /**
+   * For this long after a list opens OK and clicks do nothing in it: they are the second half of a double press, meant for what opened
+   * it. A double click on Uninstall removed the app without the question being seen.
+   */
+  var DOUBLE_MS = 400;
+  function justOpened() { return ch.on && performance.now() - ch.since < DOUBLE_MS; }
+  /** As many rows as a list shows; ◀▶ move a longer one by as many. */
+  var CH_ROWS = 8;
 
   function buildChooser() {
     ch.scrim = el('div', 'scrim', stage);
@@ -3973,23 +4079,28 @@
     ch.list = el('div', 'list', ch.view);
     ch.hints = el('div', 'hints', box);
     ch.hints.style.marginTop = '20px';
-    for (var i = 0; i < 3; i++) el('span', null, ch.hints);
+    for (var i = 0; i < 4; i++) el('span', null, ch.hints);
   }
 
   /**
    * A list over the screen: OK picks, Back cancels, or opens the list before it when the caller sets ch.back after
-   * this. onFocus, if given, hears each item as focus reaches it. Only the focused row is filled; the current choice
-   * is gold words and a check at the end. With switches (one boolean per item), it is a list of switches instead:
-   * OK flips the focused one (pick hears its index) and the list stays open until Back.
+   * this. onFocus, if given, hears each item the focus moves to, but not the one the list opens on: a list plays nothing by being
+   * opened. Only the focused row is filled; the current choice is gold words and a check at the end. With switches (one boolean
+   * per item), it is a list of switches instead: OK flips the focused one (pick hears its index) and the list stays open until
+   * Back. The caller may also set ch.side after this (what ◀▶ do, true toward the end; else they move a long list faster) and
+   * ch.stays (OK keeps the list open and moves its check; on the checked row it closes).
    */
   function openChooser(title, items, selected, pick, onFocus, switches) {
     if (!ch.scrim) buildChooser();
     ch.pick = pick;
-    ch.back = null;
-    ch.onFocus = onFocus || null;
+    ch.back = ch.side = ch.onFocus = null;
+    ch.stays = false;
+    ch.chosen = selected;
     ch.returnTo = cur;
+    ch.under = restsAt;
     ch.switches = switches || null;
     setText(ch.head, title);
+    ch.head.classList.remove('two');
     while (ch.items.length < items.length) {
       var it = el('div', 't r0 item', ch.list);
       it._txt = el('span', 'itxt', it);
@@ -4001,14 +4112,13 @@
       var e = ch.items[i];
       if (i < items.length) {
         setText(e._txt, items[i]);
-        if (e._smp) e._smp.style.display = 'none';
         e.style.display = '';
         e.classList.toggle('chosen', switches ? !!switches[i] : i === selected);
       } else e.style.display = 'none';
     }
     ch.count = items.length;
-    ch.at.style.display = items.length > 8 ? '' : 'none';
-    var viewH = Math.min(items.length, 8) * 74 - 6;
+    ch.at.style.display = items.length > CH_ROWS ? '' : 'none';
+    var viewH = Math.min(items.length, CH_ROWS) * 74 - 6;
     ch.viewH = viewH;
     ch.view.style.height = viewH + 'px';
     var boxH = 40 + 53 + 10 + 20 + viewH + 20 + 20 + 28 + 32;
@@ -4016,27 +4126,26 @@
     ch.box.style.left = '510px';
     ch.scroll = 0;
     ch.list.style.transform = '';
-    setHints(ch.hints, switches ? [t.hintMove(), t.hintToggle(), t.hintDone()]
-      : [t.hintMove(), t.hintChoose(), t.hintBackCancel()]);
     ch.on = true;
     ch.scrim.classList.add('on');
+    chooserHints(switches ? [t.hintMove(), t.hintToggle(), t.hintDone()]
+      : [onFocus ? t.hintListen() : t.hintMove(), items.length > CH_ROWS ? t.hintFaster() : '', t.hintChoose(), t.hintBackCancel()]);
     focus(ch.items[Math.max(0, selected)]);
+    ch.onFocus = onFocus || null;
+    ch.since = performance.now();
   }
-
-  /** A sample before each item: a disc in its first colour, ringed in gold, with its second inside. */
-  function chooserSamples(list) {
-    list.forEach(function (c, i) {
-      var e = ch.items[i];
-      if (!e._smp) { e._smp = el('i', 'smp'); el('i', null, e._smp); e.insertBefore(e._smp, e.firstChild); }
-      e._smp.style.display = '';
-      e._smp.style.background = c[0];
-      e._smp.firstChild.style.background = c[1];
-    });
+  /** The list's own keys, on one line in its box: the text-size step goes first, then the space between them. */
+  function chooserHints(list) {
+    setHints(ch.hints, list);
+    ch.hints.style.fontSize = '';
+    ch.hints.classList.remove('narrow');
+    if (ch.hints.scrollWidth > ch.hints.clientWidth) ch.hints.style.fontSize = '20px';
+    if (ch.hints.scrollWidth > ch.hints.clientWidth) ch.hints.classList.add('narrow');
   }
 
   function chooserFocused(i) {
     ch.index = i;
-    if (ch.count > 8) setText(ch.at, t.d((i + 1) + ' / ' + ch.count));
+    if (ch.count > CH_ROWS) setText(ch.at, t.d((i + 1) + ' / ' + ch.count));
     var top = i * 74, s = ch.scroll;
     if (top < s) s = top;
     if (top + 68 > s + ch.viewH) s = top + 68 - ch.viewH;
@@ -4047,14 +4156,24 @@
     if (ch.onFocus) ch.onFocus(i);
   }
 
-  /** The wheel turns the list by three rows; the focus stays at its place on the screen, under the pointer. */
-  function chooserWheel(d) {
+  /** The wheel turns the list by three rows; the focus goes to the row that comes under the pointer (over target now). */
+  function chooserWheel(d, target) {
     var to = Math.max(0, Math.min(ch.count * 74 - 6 - ch.viewH, ch.scroll + d * 3 * 74));
     if (to === ch.scroll) return;
-    var i = ch.index + Math.round((to - ch.scroll) / 74);
+    var at = ch.items.indexOf(target.closest('.item')), i = (at < 0 ? ch.index : at) + Math.round((to - ch.scroll) / 74);
+    ch.under = null;
     ch.scroll = to;
     ch.list.style.transform = to ? 'translateY(' + (-to) + 'px)' : '';
     focus(ch.items[Math.max(0, Math.min(ch.count - 1, i))]);
+  }
+
+  /** ◀▶: as many rows as show, on or back, no further than the ends. The list moves with the focus, which stays at its height. */
+  function pageChooser(d) {
+    var to = Math.max(0, Math.min(ch.count - 1, ch.index + d * CH_ROWS));
+    if (ch.count <= CH_ROWS || to === ch.index) return;
+    ch.scroll = Math.max(0, Math.min(ch.count * 74 - 6 - ch.viewH, ch.scroll + (to - ch.index) * 74));
+    ch.list.style.transform = ch.scroll ? 'translateY(' + (-ch.scroll) + 'px)' : '';
+    focus(ch.items[to]);
   }
 
   function closeChooser(picked) {
@@ -4080,6 +4199,7 @@
       if (back) setTimeout(back, 0);
       return;
     }
+    if (k === KEY.OK && justOpened()) return;
     if (k === KEY.OK && ch.switches) {
       var i = ch.index;
       ch.switches[i] = !ch.switches[i];
@@ -4087,7 +4207,17 @@
       if (ch.pick) ch.pick(i);
       return showSaved();
     }
+    if (k === KEY.OK && ch.stays && ch.index !== ch.chosen) {
+      if (ch.chosen >= 0) ch.items[ch.chosen].classList.remove('chosen');
+      ch.chosen = ch.index;
+      ch.items[ch.index].classList.add('chosen');
+      return ch.pick(ch.index);
+    }
     if (k === KEY.OK) return closeChooser(ch.index);
+    if (k === KEY.LEFT || k === KEY.RIGHT) {
+      var toEnd = (k === KEY.RIGHT) !== rtl;
+      return ch.side ? ch.side(toEnd) : pageChooser(toEnd ? 1 : -1);
+    }
     if (k === KEY.UP && ch.index > 0) focus(ch.items[ch.index - 1]);
     else if (k === KEY.DOWN && ch.index < ch.count - 1) focus(ch.items[ch.index + 1]);
   }
@@ -4137,19 +4267,32 @@
     ch.back = function () { chooseCountry(r); };
   }
 
-  /** Station: the broadcast stations or the reciters, then one of them. Playing radio moves to it at once. */
-  function chooseStation() {
-    openChooser(t.stationRow(), t.stationGroups(), station().reciter ? 1 : 0, function (g) {
-      setTimeout(function () {
-        var found = [];
-        DATA.STATIONS.forEach(function (s, i) { if (s.reciter === (g === 1)) found.push(i); });
-        var sel = Math.max(0, found.indexOf(stationIndex()));
-        openChooser(t.stationGroups()[g], found.map(function (i) { return t.stationChoice(DATA.STATIONS[i]); }), sel,
-          function (k) { radioSwitch(found[k]); if (screen === set) refreshSettings(); });
-        // Back goes one step back, as in Location's lists.
-        ch.back = chooseStation;
-      }, 0);
+  /** Station (Settings → Radio, and Home's radio card). */
+  function chooseStation() { openStations(station().reciter); }
+  /**
+   * The broadcast stations or the reciters, whichever has the current one, with the other group beside it (◀▶). Playing radio moves
+   * to each pick at once and the list stays, to try the next; OK on the one that plays, or Back, closes it. With the radio off a
+   * pick closes it.
+   */
+  function openStations(reciters) {
+    var found = [], on = Radio.wanted, groups = t.stationGroups();
+    DATA.STATIONS.forEach(function (s, i) { if (s.reciter === reciters) found.push(i); });
+    openChooser('', found.map(function (i) { return t.stationChoice(DATA.STATIONS[i]); }), found.indexOf(stationIndex()), function (k) {
+      // OK on the one it has: a stream that plays isn't connected again.
+      if (found[k] !== stationIndex()) radioSwitch(found[k]);
+      if (screen === set) refreshSettings();
     });
+    ch.stays = on;
+    ch.side = function (toEnd) {
+      if (toEnd === reciters) return;
+      closeChooser(null);
+      openStations(toEnd);
+      ch.since = -DOUBLE_MS;   // by an arrow or its name, not by a press that could be a double one
+    };
+    ch.head.textContent = '';
+    ch.head.classList.add('two');
+    groups.forEach(function (g, i) { el('span', (i === 1) === reciters ? 'on' : null, ch.head, g)._side = i === 1; });
+    chooserHints([t.hintMove(), t.hintSide(groups[reciters ? 0 : 1]), on ? t.hintOk(t.radioPlay()) : t.hintChoose(), on ? t.hintClose() : t.hintBackCancel()]);
   }
 
   // ---------------------------------------------------------------- screen and text size (Afnon's size view)
@@ -4179,7 +4322,7 @@
    * screen or distance suggests the text size again), OK saves all three, Back leaves them as they were.
    */
   function openSize() {
-    var e = el('div', 'sizep', set.el), z = set.size = { el: e, line: 0, lines: [],
+    var e = el('div', 'sizep', set.el), z = set.view = { el: e, key: sizeKey, click: sizeClick, line: 0, lines: [],
       pick: [Math.max(0, SCREENS.indexOf(screenInches())), idx(DISTANCES, S.distance, 1), idx(TEXT_STEPS, S.textSize, 0)] };
     blur();
     var title = place(el('div', 'dispb', e, t.sizeRow()), 96, 56);
@@ -4219,7 +4362,7 @@
     renderSize();
   }
   function renderSize() {
-    var z = set.size;
+    var z = set.view;
     setText(z.lines[2].hp, t.textSizeHelp(t.textSizes()[suggestedText(SCREENS[z.pick[0]], DISTANCES[z.pick[1]])]));
     z.lines.forEach(function (l, i) {
       l.el.classList.toggle('f', i === z.line);
@@ -4228,44 +4371,120 @@
     z.card.style.setProperty('--ts', TEXT_STEPS[z.pick[2]] / 100);
   }
   function pickSize(line, i) {
-    var z = set.size;
+    var z = set.view, was = z.pick[line];
     z.line = line;
     z.pick[line] = Math.max(0, Math.min(z.lines[line].ch.length - 1, i));
-    if (line < 2) z.pick[2] = suggestedText(SCREENS[z.pick[0]], DISTANCES[z.pick[1]]);
+    // Not for an arrow at the end of its line, or a press on what it has: they would undo a text size picked by hand.
+    if (line < 2 && z.pick[line] !== was) z.pick[2] = suggestedText(SCREENS[z.pick[0]], DISTANCES[z.pick[1]]);
     renderSize();
   }
-  function closeSize() {
-    if (!set.size) return;
-    set.el.removeChild(set.size.el);
-    set.size = null;
+  /** Closes the view over Settings (the text size's or the colours'), saving nothing. */
+  function closeView() {
+    if (!set.view) return;
+    set.el.removeChild(set.view.el);
+    set.view = null;
   }
   function saveSize() {
-    var p = set.size.pick, text = TEXT_STEPS[p[2]], same = text === S.textSize;
+    var p = set.view.pick, text = TEXT_STEPS[p[2]], same = text === S.textSize;
     S.screenIn = SCREENS[p[0]];
     S.distance = DISTANCES[p[1]];
     S.textSize = text;
     saveSettings();
     if (!same) return relaunch();
-    closeSize();
+    closeView();
     refreshSettings();
     focusRow(set.rowIndex);
     showSaved();
   }
   function sizeKey(k) {
-    var z = set.size;
+    var z = set.view;
     if (k === KEY.OK) return saveSize();
-    if (k === KEY.BACK) { closeSize(); return focusRow(set.rowIndex); }
+    if (k === KEY.BACK) { closeView(); return focusRow(set.rowIndex); }
     if (k === KEY.UP || k === KEY.DOWN) { z.line = Math.max(0, Math.min(2, z.line + (k === KEY.UP ? -1 : 1))); return renderSize(); }
     pickSize(z.line, z.pick[z.line] + ((k === KEY.RIGHT) !== rtl ? 1 : -1));
   }
-  /** The pointer picks a choice; pressed again on the one picked, it saves. */
+  /** The pointer picks a choice; pressed again on it, it saves. The first press on one that is lit already only picks it. */
   function sizeClick(target) {
-    var z = set.size;
+    var z = set.view;
     z.lines.forEach(function (l, i) {
       var k = l.ch.indexOf(target);
-      if (k < 0 || set.size !== z) return;
-      if (z.line === i && z.pick[i] === k) saveSize(); else pickSize(i, k);
+      if (k < 0 || set.view !== z) return;
+      if (z.pressed === target && z.line === i && z.pick[i] === k) return saveSize();
+      z.pressed = target;
+      pickSize(i, k);
     });
+  }
+
+  // ---------------------------------------------------------------- colours (Afnon's live view)
+
+  /**
+   * Each scheme on the whole view as ▲▼ reach it, beside Home in miniature, so none has to be saved, and Home opened, just to see
+   * it. OK keeps the one shown, Back leaves the saved one. They are the day's colours: at night, with its own, the line under the
+   * title says so. Only this view takes the scheme (css .look), not the whole page: styling costs the TV about 0.2 ms an element.
+   */
+  function openColours() {
+    var e = el('div', null, set.el), saved = idx(THEMES, S.theme, 0), z = set.view = { el: e, key: colourKey, click: colourClick };
+    blur();
+    place(el('div', 'dispb', e, t.themeRow()), 96, 56).style.cssText += ';font-size:52px;line-height:1.1';
+    place(el('div', 'mist', e, S.night ? t.themeNight() : t.themeLead()), 96, 140, 1728).style.fontSize = fs(22);
+    z.rows = t.themes().map(function (name, i) {
+      var b = place(el('div', 't r2 hue' + (i === saved ? ' chosen' : ''), e), 96, 208 + i * 98, 600, 78), s = el('i', 'smp', b);
+      s.style.background = SAMPLES[i][0];
+      el('i', null, s).style.background = SAMPLES[i][1];
+      el('span', 'itxt', b, name);
+      b.appendChild(icon('check', 30, 2.4, 'ichk'));
+      return b;
+    });
+    miniHome(e);
+    setHints(hintsEl(e, 96, 976), [t.hintMove(), t.hintSave(), t.hintBackCancel()]);
+    showColour(saved);
+  }
+  /** Home as it is now, drawn whole and scaled, so every size and gap keeps its proportions; its first favourite has the focus. */
+  function miniHome(parent) {
+    var k = 0.55, frame = placeEnd(el('div', 'mini', parent), 96, 208, 1920 * k, 1080 * k);
+    if (!home.built) { home.build(); home.built = true; }
+    home.archFocused = false;
+    if (Time.valid) renderHome(true);
+    fitCells(true);
+    var copy = frame.appendChild(home.el.cloneNode(false));
+    // Not what opens over it, and never the live video: a copy of it would play too.
+    [].forEach.call(home.el.childNodes, function (n) {
+      if ([home.panel, home.liveBar, home.radio, home.radioDim, home.card, home.hints].indexOf(n) < 0) copy.appendChild(n.cloneNode(true));
+    });
+    copy.className = 'screen on' + (Time.valid ? '' : ' notime');
+    copy.style.transform = 'scale(' + k + ')';
+    copy.querySelector('.favtile').classList.add('f');
+  }
+  function showColour(i) {
+    var z = set.view;
+    z.pick = i;
+    z.el.className = 'sizep look th-' + THEMES[i];
+    z.rows.forEach(function (r, k) { r.classList.toggle('f', k === i); });
+  }
+  function colourKey(k) {
+    if (k === KEY.OK) return saveColour();
+    if (k === KEY.BACK) { closeView(); return focusRow(set.rowIndex); }
+    if (k === KEY.UP || k === KEY.DOWN) showColour(Math.max(0, Math.min(THEMES.length - 1, set.view.pick + (k === KEY.UP ? -1 : 1))));
+  }
+  /** The pointer shows a colour; pressed again on the one shown, it keeps it (as in the size view). */
+  function colourClick(target) {
+    var z = set.view;
+    z.rows.forEach(function (r, i) {
+      if (!r.contains(target) || set.view !== z) return;
+      if (z.pick === i) saveColour(); else showColour(i);
+    });
+  }
+  function saveColour() {
+    var theme = THEMES[set.view.pick], same = theme === S.theme;
+    closeView();
+    if (!same) {
+      S.theme = theme;
+      saveSettings();
+      derive();
+      showSaved();
+    }
+    refreshSettings();
+    focusRow(set.rowIndex);
   }
 
   // ---------------------------------------------------------------- updates (Afnon's Updates.java)
@@ -4384,7 +4603,7 @@
   function styleUpdate() {
     if (screen === set) {
       refreshSettings();
-      if (!set.onNav && !set.editing && !set.size && !ch.on && cur && cur._focus) cur._focus();   // its hint says the state
+      if (!set.onNav && !set.editing && !set.view && !ch.on && cur && cur._focus) cur._focus();   // its hint says the state
     }
     if (!home.updChip) return;
     var v = offered();
@@ -4419,6 +4638,7 @@
     home.cardOk = go;
     home.cardDay = later;
     home.cardReturn = cur;
+    home.cardAsked = true;
     focus(go);
     setHints(home.hints, [t.hintOk(t.updateNow()), t.hintClose()]);
     styleUpdate();
@@ -4470,8 +4690,9 @@
     setText(now.name, n[prayer]);
     setTime(now.when, time);
     setText(now.hint, t.nowHint(S.callClose));
-    focus(now.play);
+    pauseKeys(now.play);
     ctx.radioHeld = radioHold();
+    ctx.liveHeld = liveHold();
     ctx.prayer = prayer;
     if (S.adhan || ctx.test) startAdhan();
     else updatePlayLabel();
@@ -4505,15 +4726,17 @@
     if (now.play) setText(now.play, Sound.kind === 'adhan' ? t.stop() : t.play());
   }
 
-  /** Ends the call: the adhan stops, the radio comes back (Settings → Radio), and Afnon returns to where it was. */
+  /** Ends the call: the adhan stops, the radio or Live comes back (Settings → Radio), and Afnon returns to where it was. */
   function endCall(leave) {
     var ctx = now.ctx;
     if (!ctx) return;
     now.ctx = null;
     note('call closes after ' + Math.round((Date.now() - ctx.opened) / 1000) + ' s' + (leave ? (ctx.from ? ', back to ' + ctx.from : ctx.cold || ctx.hidden ? ', back behind' : '') : ', Afnon left'));
     clearTimeout(ctx.timer);
+    pauseFor = null;
     stopAdhan();
     if (ctx.radioHeld) radioResume(S.radioResume);
+    if (ctx.liveHeld) liveResume(S.radioResume);
     if (!leave) return;
     // Turned on for this call and not used since: back to standby (the service knows).
     if (S.wake) luna(SVC + 'standby', { used: usedAt });
@@ -4798,7 +5021,7 @@
   }
 
   /**
-   * The dim screen (AfnonDream), in Afnon itself: after IDLE_MS without a key while the radio plays, and in place
+   * The dim screen (AfnonDream), in Afnon itself: after IDLE_MS without a key while the radio plays (or Live, without its picture), and in place
    * of LG's own screensaver whenever the TV is about to show it over Afnon (declined below): black with a dim
    * arch outline, the clock, the date and the next prayer. The group moves every 60 s with an 800 ms fade. After Settings → Radio → Screen off while listening (at once by default) the
    * panel goes off too. Any key comes back.
@@ -5029,6 +5252,10 @@
       dream.minute = minute;
       d = dream.day = dayAt(arrived ? nowMs + 1000 : nowMs);
       setTime(dream.clock, nowMs);
+      // The widest times (10:00 م, 10:49 PM) don't fit the arch at full size: as large as its column holds, 96px at least.
+      dream.clock.style.fontSize = '';
+      var wide = dream.clock.offsetWidth;
+      if (wide > 400) dream.clock.style.fontSize = Math.max(96, Math.floor(128 * 400 / wide)) + 'px';
       setText(dream.date, t.d(t.weekdays()[d.weekday] + t.sep() + d.hijriDay + ' ' + t.hijriMonths()[d.hijriMonth]));
       setText(dream.next, names(d)[d.nextIndex] + ' ' + clockText(d.nextTime));
       // The evening before a fast until its Fajr: its name and suhoor's end.
@@ -5054,9 +5281,10 @@
   }
   /** The radio's line, the panel off with it, and the move to another spot or verse. */
   function renderDreamRadio(realMs) {
-    var on = Radio.wanted;
+    // Live's sound goes on under the dim screen as the radio's does (its picture keeps the dim screen away).
+    var live = liveHeard(), on = Radio.wanted || live >= 0;
     dream.radio.style.display = on ? '' : 'none';
-    if (on) setText(dream.rtext, t.station(station()) + t.sep() + t.radioStatus(Radio.state));
+    if (on) setText(dream.rtext, live >= 0 ? t.live() + t.sep() + t.livePlaces()[live] : t.station(station()) + t.sep() + t.radioStatus(Radio.state));
     var minutes = S.radioDark;
     var due = on && minutes >= 0 && realMs - dream.start >= minutes * 60000;
     if (due !== dream.dark) {
@@ -5067,7 +5295,7 @@
       else if (dream.verseAt) dream.verseAt += realMs - Math.max(dream.darkAt, dream.verseAt);
       panel(due, false);
     }
-    setBarsLive(dream.bars, on && !due && Radio.state === Radio.PLAYING);
+    setBarsLive(dream.bars, on && !due && (live >= 0 || Radio.state === Radio.PLAYING));
     if (dream.verses) {
       if (!due && dream.verseAt && realMs - dream.verseAt >= dream.verseFor) nextVerse();
     } else if (!due && realMs - dream.lastDrift >= DRIFT_MS) drift();
@@ -5140,7 +5368,7 @@
     if (!mine) return;
     note('LG screensaver declined');
     // Not over the live video: someone is watching it.
-    if (Live.state === Live.PLAYING) return;
+    if (liveShown()) return;
     if (!dream.on && !offv.on && screen !== now) { showDream(); dream.lg = true; }
   }
 
@@ -5199,7 +5427,7 @@
     else if (screen === dt) renderDayTimes();
     else if (screen === allv) renderAll();
     if (!waiting) watchTick(nowMs);
-    if (!dream.on && !offv.on && Radio.wanted && screen !== now && nowMs - lastInput >= IDLE_MS) showDream();
+    if (!dream.on && !offv.on && (Radio.wanted || liveHeard() >= 0 && !liveShown()) && screen !== now && nowMs - lastInput >= IDLE_MS) showDream();
   }
 
   // ---------------------------------------------------------------- keys
@@ -5237,8 +5465,11 @@
   });
 
   // The pointer, when it really moves, counts as using Afnon (and wakes the screen).
-  var mouseAt = null;
+  var mouseAt = null, restsAt = null;
+  function near(e, at, px) { return !!at && Math.abs(e.screenX - at[0]) + Math.abs(e.screenY - at[1]) < px; }
   document.addEventListener('mousemove', function (e) {
+    restsAt = [e.screenX, e.screenY];
+    if (ch.on && ch.under && !near(e, ch.under, 24)) { ch.under = null; point(e.target); }
     if (mouseAt && Math.abs(e.screenX - mouseAt[0]) + Math.abs(e.screenY - mouseAt[1]) < 24) return;
     mouseAt = [e.screenX, e.screenY];
     lastInput = Date.now();
@@ -5252,7 +5483,7 @@
     layOut();
     lastInput = Date.now();
     if (screen !== now) usedAt = lastInput;
-    if (wake()) return;
+    if (wake() || pauseFor) return;
     if (ch.on) return chooserKey(k);
     if (screen === home) homeKey(k);
     else if (screen === day) dayKey(k);
@@ -5262,19 +5493,22 @@
     else if (screen === allv) allKey(k);
   }
 
-  // The Magic Remote's pointer: hovering focuses, clicking is OK.
-  stage.addEventListener('mouseover', function (e) { point(e.target); });
+  // The Magic Remote's pointer: hovering focuses, clicking is OK. Not when a list or a screen comes up under one at rest: that is
+  // "over" to the browser too. A list waits until the pointer really moves (24px, ch.under), as a hand trembles: the adhan voices,
+  // opened with a click, played the one that came under it.
+  stage.addEventListener('mouseover', function (e) { if (!near(e, restsAt, 1) && !(ch.on && near(e, ch.under, 24))) point(e.target); });
   function point(x) {
     while (x && x !== stage && !(x.classList && x.classList.contains('t'))) x = x.parentNode;
-    if (!x || x === stage || x === cur) return;
-    if (ch.on && x.parentNode !== ch.list) return;
+    if (!x || x === stage || x === cur || pauseFor) return;
+    // An open list has the pointer to itself (in Settings, and over the radio card, its rows could be neither lit nor clicked).
+    if (ch.on) return x.parentNode === ch.list ? focus(x) : undefined;
     if (day.picker && day.picker.on) return;
     // With the radio card open, only its buttons; with the reminder or fasting card, only the card's (a tile under the
     // resting pointer took the focus, and OK opened it: LG's Photo & Video and its PIN); while a Settings row is
     // edited, nothing else.
     if (screen === home && home.rcOpen && home.cardBtns.indexOf(x) < 0) return;
     if (screen === home && home.card && !home.card.contains(x)) return;
-    if (screen === set && (set.editing || set.size)) return;
+    if (screen === set && (set.editing || set.view)) return;
     if (screen === set) {
       for (var s = 0; s < SECTIONS; s++) if (set.nav[s] === x) { if (set.section !== s) showSection(s); return focusNav(); }
       var rows = set.rows[set.section];
@@ -5285,15 +5519,20 @@
   }
   stage.addEventListener('click', function (e) {
     lastInput = Date.now();
-    if (wake()) return;
+    if (wake() || pauseFor || justOpened()) return;
     // Settings: − / + and a choice's segments act at once under the pointer.
     if (screen === set && !ch.on && pointerSetting(e.target)) return;
     // The two screens with nothing to point at take a click anywhere as OK: the live video in full (its quality
     // list) and the day in detail (its next look).
     if (!ch.on && (screen === dt || screen === home && Live.full && !home.card)) return key(KEY.OK);
-    // Elsewhere only what is under the pointer: a click on an empty place opened whatever had the focus.
+    // The stations' other group, by its name.
+    if (ch.on && ch.side && e.target._side != null) return ch.side(e.target._side);
+    // Elsewhere only what is under the pointer: a click on an empty place opened whatever had the focus. In a list that came up
+    // under the pointer, the first click on a row that isn't lit only lights it.
+    var lights = ch.on && ch.under && cur && !cur.contains(e.target);
+    ch.under = null;
     point(e.target);
-    if (cur && cur.contains(e.target)) key(KEY.OK);
+    if (!lights && cur && cur.contains(e.target)) key(KEY.OK);
   });
   // The Magic Remote's wheel turns what doesn't fit on one screen: a list, All apps, What's new.
   var wheelAt = 0;
@@ -5303,7 +5542,7 @@
     if (wake() || !e.deltaY || Date.now() - wheelAt < 100) return;
     wheelAt = Date.now();
     var d = e.deltaY > 0 ? 1 : -1;
-    if (ch.on) chooserWheel(d);
+    if (ch.on) chooserWheel(d, e.target);
     else if (screen === allv) allWheel(d);
     else if (screen === set && set.section === NEWS_S) set.news.scrollTop += d * 240;
   });
@@ -5330,6 +5569,8 @@
     }
     tellService();
     if (!document.hidden) {
+      // A call that brought Afnon to the front (leaving Afnon ends one): its pause counts from when it is seen.
+      if (now.ctx) pauseKeys(now.play);
       // The service looked after anything that came due while Afnon was behind another app.
       watchArm(Date.now());
       // Back as the Home screen: Home itself, with the apps and the network as they are now.
@@ -5344,9 +5585,9 @@
 
   /**
    * The Home key while Afnon is in front: the stand-in launches it again with no params (boot/90-afnon-launcher).
-   * Home itself from any screen, with the dim screen, lists and full screen closed; the call stays (it ends with its
-   * own buttons), as does a card. The boot script launches it the same way when the panel goes off, just after
-   * Screen off: that one must not turn the panel on again.
+   * Home itself from any screen, with the dim screen, lists, full screen and a card opened there (an update's, a fast's from its
+   * chip) closed; the call stays (it ends with its own buttons), as does a card that came by itself, until it is answered. The boot
+   * script launches it the same way when the panel goes off, just after Screen off: that one must not turn the panel on again.
    */
   function goHome() {
     if (now.ctx) return;
@@ -5357,6 +5598,7 @@
     if (screen !== home) show('home');
     closeRadioCard(false);
     liveFull(false);
+    if (home.cardAsked) dismissReminder();
     if (!home.card) focus(home.foot);
   }
 
@@ -5662,7 +5904,13 @@
   // The first screen appears whole: the faces it uses load first (1.5 s at most; as the Home screen it opens at
   // every power-on, so it mustn't keep a blank screen longer), so no screen shows its shapes without its words.
   var revealed = false;
-  function reveal() { if (!revealed) { revealed = true; layOut(); stage.style.opacity = ''; } }
+  function reveal() {
+    if (revealed) return;
+    revealed = true;
+    layOut();
+    stage.style.opacity = '';
+    if (now.ctx) pauseKeys(now.play);
+  }
   loadApps();
   // Until then Home, opened by itself, isn't laid out at all: it was laid out again for each font that came, and for each
   // size its times were tried at, before anyone saw it. Other starts (a call, a list, a test) measure as they open.

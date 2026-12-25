@@ -46,7 +46,8 @@
 - **تطبيقاتك:** من أربعة إلى ستة في المفضلة (بأسمائها أو أيقونات فقط)، وخمسة في «المزيد»، ثم «كل التطبيقات» بأيقوناتها، مع
   التلفاز ومدخلَي HDMI والإعدادات. اضغط مطولًا على OK لترتيب المفضلة، أو لإلغاء تثبيت تطبيق ثبّته أنت.
 - **الأذان في وقته:** يفتح فوق أي تطبيق أو مدخل HDMI بالصوت الذي تختاره (١٦ صوتًا منها أذان المسجد النبوي)، ثم يعود
-  إلى ما كنت تشاهده. ويمكن أن يعمل التلفاز وحده من وضع الاستعداد للصلوات التي تختارها، ثم يعود إليه.
+  إلى ما كنت تشاهده. لا تعمل الأزرار في أول ثانيتين ونصف، فلا توقفه ضغطة كانت لما على الشاشة قبله. ويمكن أن يعمل التلفاز
+  وحده من وضع الاستعداد للصلوات التي تختارها، ثم يعود إليه.
 - **التنبيهات بالصوت:** «حان الآن موعد صلاة …» قبل الصلاة بالمدة التي تختارها، وعند دخول وقت الصلاة التي أذانها متوقف،
   و«أوشك وقت صلاة … على الانتهاء» قبل خروج الوقت.
 - **مواقيت دقيقة بلا إنترنت:** ٢٤٥ مدينة في ٤٥ دولة، ولكل مدينة طريقة الحساب المعتادة فيها، ومنها طريقتا وزارتي الأوقاف
@@ -66,8 +67,12 @@
 - **التحديثات باختيارك:** يظهر الإصدار الجديد في الرئيسية وما فيه، ولا يُثبَّت إلا باختيارك، أو تلقائيًا إن أردت.
 - **شاشة خافتة بدل شاشة توقف LG:** الساعة والصلاة القادمة في المحراب على خلفية سوداء، تتنقل كل دقيقة، ومعها الصيام
   القادم إن وُجد. أو آيات القرآن بدلها: بترتيب المصحف أو بترتيب النزول، تتابع من حيث توقفت، أو آية واحدة كل يوم.
-- **سبعة ألوان:** لازوردي وزمردي وزمردي داكن وفيروزي وعنابي وبرقوقي وأسود الكسوة.
-- **إذاعات القرآن الكريم والقرّاء،** و**البث المباشر من مكة المكرمة والمدينة المنورة** بدقة 1080p بضغطة واحدة.
+- **سبعة ألوان:** لازوردي وزمردي وزمردي داكن وفيروزي وعنابي وبرقوقي وأسود الكسوة. يظهر كل لون على الشاشة كلها عند
+  الانتقال إليه، ولا يُحفظ إلا بزر OK.
+- **إذاعات القرآن الكريم وقنوات عشرة قرّاء،** ويمكن إطفاء الشاشة أثناء الاستماع. تُفتح القائمة على محطتك، والقرّاء
+  بجانبها، وتبقى مفتوحة ما دامت الإذاعة تعمل، فتجرّب محطة بعد أخرى.
+- **البث المباشر من مكة المكرمة والمدينة المنورة** بضغطة واحدة، وبدقة تصل إلى 1080p. يستمر صوته في شاشات المشغّل الأخرى،
+  ويعود بعد الأذان، ويبدأ بالمسجد الذي شاهدته آخر مرة.
 - **الوضع الليلي** لكل الشاشات، حتى أيقونات التطبيقات.
 - **العربية والإنجليزية والإندونيسية،** بالأرقام التي تختارها.
 - **الشاشة الرئيسية للتلفاز:** زر Home يفتح المشغّل بدل شريط LG، والضغط على «رجوع» في الرئيسية يعرض التطبيقات
@@ -169,8 +174,9 @@ Works on LG TVs with webOS 5 or newer, **rooted** with [Homebrew Channel](https:
   with their icons, plus Live TV, the HDMI inputs and the TV's Settings. Hold **OK** on an app to add, move or remove a
   favourite, or to uninstall an app you installed.
 - **The adhan at prayer time** opens over any app or HDMI input with the voice you pick (16 voices, Masjid
-  an-Nabawi's among them, and a separate Fajr voice), then goes back to what was on. For the
-  prayers you pick, the TV turns on by itself from standby, then goes back to it.
+  an-Nabawi's among them, and a separate Fajr voice), then goes back to what was on. The keys do nothing for its first
+  2.5 seconds, so a press meant for what was on doesn't stop the adhan. For the prayers you pick, the TV turns on by itself
+  from standby, then goes back to it.
 - **Spoken lines:** «حان الآن موعد صلاة …» before a prayer and when a prayer whose adhan is off begins, and «أوشك وقت صلاة … على الانتهاء» before the current prayer's time ends (Fajr at sunrise, Isha at
   Fajr), each with its own setting.
 - **Prayer times offline** for 245 cities in 45 countries, each on the method its mosques use: Umm al-Qura (with
@@ -193,9 +199,12 @@ Works on LG TVs with webOS 5 or newer, **rooted** with [Homebrew Channel](https:
 - **A dim screen instead of LG's screensaver:** the clock and the next prayer in the arch on black, moving every
   minute, with the coming fast if there is one. Or the Quran's verses in its place: first surah to last or in the order
   of revelation, carrying on where they stopped, or one verse a day.
-- **Seven colour schemes:** lapis, emerald, deep emerald, turquoise, burgundy, plum and Kiswa black.
-- **Quran radio** (Quran stations and ten reciters' channels) and **live Makkah and Madinah** in up to 1080p,
-  with Screen off while listening.
+- **Seven colour schemes:** lapis, emerald, deep emerald, turquoise, burgundy, plum and Kiswa black. Each one fills the
+  whole screen as you reach it, and only OK saves it.
+- **Quran radio stations and ten reciters' channels**, with Screen off while listening. The list opens on your station,
+  with the reciters beside it, and stays open while the radio plays, so you can try one station after another.
+- **Live Makkah and Madinah** with one press, in up to 1080p. Its sound goes on in the launcher's other screens, it comes
+  back after the adhan, and it starts with the mosque you watched last.
 - **Night mode** on every screen, app icons dimmed too.
 - **Arabic, English and Indonesian**, Western or Eastern digits, 12 or 24 hours. English is spelled the American way for
   a city in the United States.
