@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-From Afnon's `tcl-live` branch (alequab's fork, 40b39c6: its 0.10.0.1 and 0.10.0.2).
+From Afnon's `tcl-live` branch (alequab's fork, 7b8d278: its 0.10.0.1, 0.10.0.2 and 0.12.0.1, with egyjs's 0.12).
 
 ### Changed
 - Live stays on while you use the launcher. Its sound goes on in Settings, All apps and Today's prayers, and its picture is
@@ -24,6 +24,8 @@ From Afnon's `tcl-live` branch (alequab's fork, 40b39c6: its 0.10.0.1 and 0.10.0
   (◀▶). While the radio plays, OK plays a station and the list stays open for the next one. OK on the one that plays, or
   Back, closes it.
 - ◀▶ move a list longer than eight rows by eight: the surahs, the adhan voices, the methods, the cities.
+- Favourites as icons only: larger icons (112px, were 72) with rounded corners, from each app's larger file, which the boot
+  script now copies too. With six, an icon that fills its square needs no tile.
 
 ### Fixed
 - The call to prayer: as its screen comes up, the keys do nothing for two and a half seconds, and no button is lit. They
@@ -50,6 +52,12 @@ From Afnon's `tcl-live` branch (alequab's fork, 40b39c6: its 0.10.0.1 and 0.10.0
   else on stopped after two notices.
 - An adhan comes once, and only if it is on. Moving a prayer's minutes just after its adhan called it again. If you opened an app as
   the adhan began, the launcher could come back over it a few seconds later.
+- Arranging the favourites keeps the saved apps that aren't installed just now, each in its place. They were forgotten, and
+  installing one again didn't bring it back to Home.
+- Settings: a choice being changed (◀▶, before OK), the text size and the colours are dropped when another app opens, as an open
+  list was. The Home key dropped them already.
+- Arabic: the vowel marks in the help lines of Settings → Reminders («يُشغَّل», «يُفضَّل») are no longer cut, nor, at the largest
+  text, the dots and tails of a name on two lines in Home's More row.
 - A change made just before you open an app reaches the adhan's service at once. It waited a second and a half, which the TV could
   cut short.
 - Close the call screen: After adhan also closes it a minute after Stop. It stayed until Back. When the adhan has ended, Dismiss is lit:

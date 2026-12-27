@@ -8,15 +8,19 @@ $dest = Join-Path $dir 'en.sahih.txt'
 if (Test-Path $dest) { "The translation is in $dest"; return }
 $part = "$dest.part"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-Invoke-WebRequest 'https://tanzil.net/trans/en.sahih' -OutFile $part -UseBasicParsing
 # Every ayah on its own line (surah|ayah|text), as quran-simple.txt has them, or it would show beside the wrong verse.
 function Get-Places($file) {
   [IO.File]::ReadAllLines($file) | Where-Object { $_ -match '^\d+\|\d+\|.' } | ForEach-Object { ($_ -split '\|')[0..1] -join '|' }
 }
-$have = @(Get-Places $part)
-if ($have.Count -ne 6236 -or ($have -join ',') -ne (@(Get-Places (Join-Path $dir 'quran-simple.txt')) -join ',')) {
-  Remove-Item $part
-  throw 'tanzil.net sent something other than the 6236 verses; nothing saved.'
+try {
+  Invoke-WebRequest 'https://tanzil.net/trans/en.sahih' -OutFile $part -UseBasicParsing
+  $have = @(Get-Places $part)
+  if ($have.Count -ne 6236 -or ($have -join ',') -ne (@(Get-Places (Join-Path $dir 'quran-simple.txt')) -join ',')) {
+    throw 'tanzil.net sent something other than the 6236 verses; nothing saved.'
+  }
+  Move-Item $part $dest
+} finally {
+  # A download cut short must not stay in app\, where a release would pack it.
+  if (Test-Path $part) { Remove-Item $part }
 }
-Move-Item $part $dest
 "The translation is in $dest"

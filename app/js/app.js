@@ -1334,12 +1334,15 @@
     return null;
   }
   function appName(a) { return t.appName(a.id, a.title); }
-  /** At most six, in Home order. Uninstalled ones are kept, so a reinstall brings them back (Apps.favourites). */
-  function savedFavs() { return (S.favs || DEFAULT_FAVS).slice(0, FAV_MAX); }
+  /**
+   * In Home order. Uninstalled ones are kept, so a reinstall brings them back; with those there may be more than the FAV_MAX
+   * Home shows (Apps.favourites).
+   */
+  function savedFavs() { return S.favs || DEFAULT_FAVS; }
   /** Four to six for Home: the saved favourites that are installed, topped up to four from the rest (Apps.slots). */
   function favSlots() {
     var out = [];
-    savedFavs().forEach(function (id) { var a = appById(id); if (a) out.push(a); });
+    savedFavs().forEach(function (id) { var a = appById(id); if (a && out.length < FAV_MAX) out.push(a); });
     sortedApps().forEach(function (a) { if (out.length < FAV_SLOTS && out.indexOf(a) < 0) out.push(a); });
     return out;
   }
@@ -1356,19 +1359,41 @@
    * read other apps' folders, so the boot script copies every icon into this app's own icons/ (on each boot and
    * whenever an app comes or goes). Night mode dims and warms it in CSS (Apps.showIcon).
    */
-  function appIcon(parent, a, size) {
+  function appIcon(parent, a, size, large) {
     var box = el('div', 'appicon', parent);
     box.style.width = box.style.height = size + 'px';
     if (TV && a && !Apps.badIcon[a.id]) {
       var img = el('img', null, box);
-      img.onerror = function () {
+      loadIcon(img, a.id, large, function () {
         Apps.badIcon[a.id] = true;
         if (img.parentNode) img.parentNode.removeChild(img);
         letter(box, a);
-      };
-      img.src = 'icons/' + a.id + '.png';
+      });
     } else letter(box, a);
     return box;
+  }
+  /** large: the app's larger file (Apps.largeIcon), or the usual one if it has none. none() when there is neither. */
+  function loadIcon(img, id, large, none) {
+    img.onerror = function () {
+      if (!large) return none();
+      large = false;
+      img.src = 'icons/' + id + '.png';
+    };
+    img.src = 'icons/' + (large ? 'large/' : '') + id + '.png';
+  }
+  /**
+   * Whether an icon fills its square, so it can be a tile by itself. A round one, one with a clear background or margins, or one that
+   * isn't square doesn't: it is drawn small and looked at near its corners and sides. Corners as round as a tile's still count as
+   * filled (Apps.fillsSquare).
+   */
+  function fillsSquare(img) {
+    if (!img.naturalWidth || img.naturalWidth !== img.naturalHeight) return false;
+    var n = 48, c = document.createElement('canvas'), g = c.getContext('2d'), px;
+    c.width = c.height = n;
+    g.drawImage(img, 0, 0, n, n);
+    // An engine that doesn't let the page read its own files' pixels: the tile stays.
+    try { px = g.getImageData(0, 0, n, n).data; } catch (e) { return false; }
+    return [[5, 5], [42, 5], [5, 42], [42, 42], [2, 24], [45, 24], [24, 2], [24, 45]].every(function (p) { return px[(p[1] * n + p[0]) * 4 + 3] > 200; });
   }
   function letter(box, a) {
     box.classList.add('mono');
@@ -1415,7 +1440,9 @@
     if (!home.favs || waiting) return;
     var favs = favSlots(), more = moreApps(favs, 5), i;
     // Every favourite in view: four are the design's 248px tiles, five and six share the same width, a step smaller each.
-    var count = Math.max(FAV_SLOTS, favs.length), fw = (1064 - (count - 1) * 24) / count;
+    var count = Math.max(FAV_SLOTS, favs.length), gap = 24, fw = (1064 - (count - 1) * gap) / count;
+    // Six as icons only are squares as tall as the row, spread over the same width.
+    if (S.favIcons && count === FAV_MAX) { fw = 150; gap = (1064 - count * fw) / (count - 1); }
     home.favCount = Math.min(count, favs.length);
     // A name too long for one line takes two, and then every icon in the row is a little smaller to make room.
     var step = count - FAV_SLOTS, nameRoom = fw - 2 * (24 - 4 * step);
@@ -1429,7 +1456,7 @@
       });
     }
     for (i = 0; i < FAV_MAX; i++) {
-      place(home.favs[i], 760 + Math.min(i, count - 1) * (fw + 24), 520, fw, 150);
+      place(home.favs[i], 760 + Math.min(i, count - 1) * (fw + gap), 520, fw, 150);
       appTile(home.favs[i], favs[i], two ? 48 : 60, count);
     }
     for (i = 0; i < 5; i++) appTile(home.more[i], more[i], 28, 0);
@@ -1448,7 +1475,14 @@
     e.style.visibility = a ? '' : 'hidden';
     if (!a) { e._ok = null; return; }
     e.classList.toggle('icononly', icons);
-    appIcon(e, a, icons ? 72 : size);
+    e.classList.remove('whole');
+    var box = appIcon(e, a, icons ? 112 : size, icons), img = box.firstChild;
+    // Six leave little room round the icon, so there one that fills its square is the tile, as tall as the row (MainActivity.favouriteTile).
+    if (icons && count === FAV_MAX) img.onload = function () {
+      if (box.parentNode !== e || !fillsSquare(img)) return;
+      e.classList.add('whole');
+      box.style.width = box.style.height = '150px';
+    };
     var step = count - FAV_SLOTS, pad = 24 - 4 * step;
     if (count) e.style.paddingLeft = e.style.paddingRight = icons ? '0' : pad + 'px';
     // As icons only the name is in the hints.
@@ -1563,10 +1597,9 @@
   function homeIcons(ready) {
     var favs = favSlots(), ids = favs.concat(moreApps(favs, 5)), left = ids.length;
     if (!left) return ready();
-    ids.forEach(function (a) {
-      var x = new Image();
-      x.onload = x.onerror = function () { if (--left === 0) ready(); };
-      x.src = 'icons/' + a.id + '.png';
+    ids.forEach(function (a, i) {
+      var x = new Image(), done = x.onload = function () { if (--left === 0) ready(); };
+      loadIcon(x, a.id, S.favIcons && i < favs.length, done);
       Apps.early.push(x);
     });
   }
@@ -2047,8 +2080,13 @@
     favs[j] = x;
     saveFavs(favs);
   }
+  /**
+   * Home's row as it was arranged. A saved app that isn't installed just now was never on the row to be taken off it, so it keeps its
+   * place; the defaults are nobody's choice, so only what was saved is kept (Apps.saveFavourites).
+   */
   function saveFavs(favs) {
-    S.favs = favs.slice(0, FAV_MAX);
+    (S.favs || []).forEach(function (id, i) { if (!appById(id) && favs.indexOf(id) < 0) favs.splice(i, 0, id); });
+    S.favs = favs;
     saveSettings();
     fillHomeApps();
   }
@@ -5709,6 +5747,9 @@
       if (now.ctx) leaveCall();
       // An open list would be stale on the way back (the open apps), or hold the Home key's place.
       if (ch.on) closeChooser(null);
+      // So would a choice left half made in Settings, and the next OK would save it.
+      if (set.editing) stopEditing(false);
+      if (set.view) { closeView(); focusRow(set.rowIndex); }
       stopPreview();
       radioStop();
       liveStop();

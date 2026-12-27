@@ -52,7 +52,7 @@ perms
 DIR=/media/developer/apps/usr/palm/applications/$APP
 icons() {
   [ -d $DIR ] || return
-  mkdir -p $DIR/icons
+  mkdir -p $DIR/icons/large
   luna-send -n 1 -f luna://com.webos.applicationManager/listLaunchPoints '{}' 2>/dev/null |
     awk -F'"' '/^ *"id": /{id=$4} /^ *"icon": /{ic=$4} id != "" && ic != "" {print id, ic; id=""; ic=""}' |
     while read -r id ic; do cp "$ic" "$DIR/icons/$id.png" 2>/dev/null; done
@@ -60,6 +60,16 @@ icons() {
   for a in com.webos.app.livetv:assets/icon_livetv_80.png com.webos.app.hdmi1:icon.png \
            com.webos.app.hdmi2:icon.png com.palm.app.settings:icon.png; do
     cp "/usr/palm/applications/${a%%:*}/${a#*:}" "$DIR/icons/${a%%:*}.png" 2>/dev/null
+  done
+  # The larger ones, for the favourites as icons only. An app may have none: each entry is read to the brace that closes it, so that
+  # one never gets the next app's. LG's own apps keep the usual one: their larger file is a white drawing on nothing, which LG's
+  # Home puts on a colour. Live TV's and the inputs' are whole.
+  luna-send -n 1 -f luna://com.webos.applicationManager/listLaunchPoints '{}' 2>/dev/null |
+    awk -F'"' '{match($0, /[^ ]/)} /^ *"id": /{if (!at || RSTART <= at) {id=$4; at=RSTART}} /^ *"largeIcon": /{ic=$4}
+      /^ *"systemApp": true/{own=1} /^ *}/{if (id != "" && RSTART < at) {if (ic != "" && !own) print id, ic; id=""; ic=""; own=0}}' |
+    while read -r id ic; do cp "$ic" "$DIR/icons/large/$id.png" 2>/dev/null; done
+  for a in livetv:icon_livetv hdmi1:icon_HDMI_1 hdmi2:icon_HDMI_2; do
+    cp "/usr/palm/applications/com.webos.app.${a%%:*}/assets/${a#*:}_130.png" "$DIR/icons/large/com.webos.app.${a%%:*}.png" 2>/dev/null
   done
 }
 icons
