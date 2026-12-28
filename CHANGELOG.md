@@ -2,7 +2,9 @@
 
 ## [Unreleased]
 
-From Afnon's `tcl-live` branch (alequab's fork, 7b8d278: its 0.10.0.1, 0.10.0.2 and 0.12.0.1, with egyjs's 0.12).
+From Afnon's `tcl-live` branch (alequab's fork, 7b8d278: its 0.10.0.1, 0.10.0.2 and 0.12.0.1, with egyjs's 0.12), and from
+cleanyourtv-WebOS (MIT) up to its dev build of 2026-12-28 (7bdf63a, after 1.6.39): its fixes to the parts of the boot script that
+follow it.
 
 ### Changed
 - Live stays on while you use the launcher. Its sound goes on in Settings, All apps and Today's prayers, and its picture is
@@ -96,6 +98,19 @@ From Afnon's `tcl-live` branch (alequab's fork, 7b8d278: its 0.10.0.1, 0.10.0.2 
   line was mixed up.
 - Arabic on newer LG TVs and in the website's demo: a hint's last letter no longer joins the next hint's first («فتح» beside
   «اضغط»). webOS 5 shapes each by itself and never showed it.
+- HBO Max and Disney+ get past their loading screen. The clean-up stopped LG's ad manager (`admanager`), which both wait for as
+  they open. It runs now, and LG's ad servers stay blocked (cleanyourtv-WebOS #47, reported on webOS 5.6 and 6.5).
+- The Home key keeps working. LG can end the launcher's registration as Home after some hours, and the key then did nothing
+  until a restart. The launcher's stand-in for LG's Home registers again, and if LG refuses, the next press starts it afresh
+  (cleanyourtv-WebOS #354, reported on webOS 5.6).
+- When the TV starts its Home in the background, to have it ready, the launcher waits for the Home key. It opened at once, over
+  whatever was on (cleanyourtv-WebOS #34).
+- Giving Home back to LG, by hand or because the stand-in did not start, leaves the Homebrew Channel's block on LG's updates in
+  place. It could be lifted until the next restart (cleanyourtv-WebOS #87).
+- The boot script ends at once and does its work in the background. The Homebrew Channel takes back its failsafe flag only after
+  the boot scripts have ended, and a TV that goes off before that starts the next time without them: no launcher and no adhan
+  (cleanyourtv-WebOS #325).
+- An update brings its own stand-in at once. The older version's stayed until the TV was restarted.
 
 ## [1.6.1] - 2026-12-23
 

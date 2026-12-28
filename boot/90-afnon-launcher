@@ -34,6 +34,14 @@ PID=/tmp/afnon-launcher.pid
 
 log() { echo "$(date +%H:%M:%S) $*" >> $LOG; }
 
+# At boot this ends at once, and the watcher does the work. The Homebrew Channel runs the boot scripts one after another and takes back
+# its failsafe flag 10 s after the last has ended. A TV that goes off before that (LG restarts it in standby now and then, for a minute)
+# starts without them the next time: no launcher and no adhan (cleanyourtv-WebOS #325).
+if [ -z "$1" ] && [ ! -f $PID ] && [ "$(cut -d. -f1 /proc/uptime)" -lt 300 ]; then
+  setsid "$0" watch </dev/null >/dev/null 2>&1 &
+  exit 0
+fi
+
 # The launcher's service may also see which app is on screen when the adhan comes, so the launcher goes back to it
 # after the call (an HDMI input, YouTube…).
 SPERM=/var/luna-service2-dev/client-permissions.d/tv.afnon.launcher.service.service.json
@@ -327,40 +335,79 @@ woken() {
 HOMEAPP=/usr/palm/applications/com.webos.app.home/appinfo.json
 HOMEEXE=/usr/bin/com.webos.app.home
 STANDIN=$KEEP/home-standin
+# Writes it to $1.
 standin() {
-  cat > $STANDIN <<'EOF'
+  cat > $1 <<'EOF'
 #!/bin/sh
 # Afnon LG's stand-in for LG's Home program (mounted over it in RAM by 90-afnon-launcher).
 APP=tv.afnon.launcher
 log() { echo "$(date +%H:%M:%S) home stand-in: $*" >> /tmp/afnon-launcher.log; }
+up() { cut -d. -f1 /proc/uptime; }
+unregister() { pkill -f "[l]una-send -i -a com.webos.app.home" 2>/dev/null; }
 for p in $(pgrep -f "^/bin/sh $0"); do [ "$p" != $$ ] && kill "$p" 2>/dev/null; done
-pkill -f "[l]una-send -i -a com.webos.app.home" 2>/dev/null
+unregister
 show() {
   luna-send -n 1 -w 8000 luna://com.webos.applicationManager/launch "{\"id\":\"$APP\"}" </dev/null 2>/dev/null |
     grep -q '"returnValue": *true' && log "launcher opened ($1)" || log "launcher did not open ($1)"
 }
-show start
+# LG also starts its Home in the background, to have it ready. The launcher would come up over what is being watched: it waits for the
+# Home key (cleanyourtv-WebOS #34).
+case "$1" in *'"reason":"preload"'*) log "ready in the background" ;; *) show start ;; esac
+# Registers as Home the way $1 says and stays until that ends; true if it was registered at all. A refused luna-send can stay open without
+# another word, so it is ended.
+register() {
+  luna-send -i -a com.webos.app.home "luna://com.webos.applicationManager/$1" '{}' </dev/null 2>&1 | {
+    was=
+    while read -r line; do
+      case "$line" in
+        *'"event"'*relaunch*) was=1; show "Home key" ;;
+        *'"event"'*close*) kill $$ 2>/dev/null; exit 0 ;;
+        *'"event"'*registered*) was=1 ;;
+        # A new app manager starts this afresh.
+        *'com.webos.applicationManager is not running'*) log "the app manager restarted"; unregister; kill $$ 2>/dev/null; exit 0 ;;
+        *'"returnValue"'*false*) log "$1 refused"; unregister ;;
+      esac
+    done
+    [ -n "$was" ]
+  }
+}
+# A registration can end after some hours. The Home key then did nothing more: the app manager doesn't start a script that still runs
+# (cleanyourtv-WebOS #354). So it registers again, and after five in a row that didn't last a minute it ends: the next Home key starts it.
 for m in registerApp registerNativeApp; do
-  luna-send -i -a com.webos.app.home "luna://com.webos.applicationManager/$m" '{}' </dev/null 2>&1 | while read -r line; do
-    case "$line" in
-      *'"event"'*relaunch*) show "Home key" ;;
-      *'"event"'*close*) kill $$ 2>/dev/null; exit 0 ;;
-      *'"returnValue"'*false*) log "$m refused" ;;
-    esac
+  known= tries=0
+  while :; do
+    t=$(up)
+    register $m && { known=1; [ $(($(up) - t)) -ge 60 ] && tries=0; }
+    [ -n "$known" ] || break
+    tries=$((tries + 1))
+    [ $tries -gt 5 ] && { log "no longer registered, ended"; exit 0; }
+    log "registering again"
+    sleep 2
   done
 done
-# Not registered: the app manager starts this again on the Home key, which opens the launcher the same way.
+# Neither way: the app manager starts this again on the Home key, which opens the launcher the same way.
 while :; do sleep 60; done
 EOF
-  chmod 755 $STANDIN
+  chmod 755 $1
+}
+endStandin() {
+  for p in $(pgrep -f "^/bin/sh $HOMEEXE"); do kill "$p" 2>/dev/null; done
+  pkill -f "[l]una-send -i -a com.webos.app.home" 2>/dev/null
 }
 isHome() { grep -q " $HOMEEXE " /proc/mounts; }
 
 takeHome() {
   [ -f $KEEP/no-home ] && { log "Home: left to LG (no-home)"; return 1; }
-  isHome && return 0
+  if isHome; then
+    # After an update the older version's stand-in is still the one mounted, until a restart: this one goes into the same file once the old
+    # one has ended (a shell reads its script as it goes). The next Home key starts it.
+    standin $STANDIN.new
+    cmp -s $STANDIN.new $STANDIN || { endStandin; cat $STANDIN.new > $STANDIN; log "Home: this version's stand-in"; }
+    rm -f $STANDIN.new
+    return 0
+  fi
   grep -q '"type": *"native"' $HOMEAPP 2>/dev/null && [ -f $HOMEEXE ] || { log "Home: LG's Home is not a native program here; left to LG"; return 1; }
-  standin
+  standin $STANDIN
   mount --bind $STANDIN $HOMEEXE || { log "Home: the mount failed"; return 1; }
   # LG's Home running now is its own program: stopped once; from now on the app manager starts the stand-in.
   for p in $(pgrep -f "^$HOMEEXE"); do kill "$p" 2>/dev/null; done
@@ -382,8 +429,7 @@ lgHome() {
   # The stand-in first: while it runs from the mount, the mount is busy.
   i=0
   while isHome && [ $i -lt 5 ]; do
-    for p in $(pgrep -f "^/bin/sh $HOMEEXE"); do kill "$p" 2>/dev/null; done
-    pkill -f "[l]una-send -i -a com.webos.app.home" 2>/dev/null
+    endStandin
     sleep 1
     umount $HOMEEXE 2>/dev/null
     i=$((i + 1))
@@ -395,19 +441,23 @@ lgHome() {
 
 # The clean-up ($1 = undo lifts it). Programs the TV starts when it wants them get a do-nothing stub mounted over
 # them; services that run all the time are stopped; the ad servers go to 127.0.0.1 in a RAM copy of /etc/hosts.
+# Not admanager: HBO Max and Disney+ wait for it as they open, and with the stub they never got past their loading screen
+# (cleanyourtv-WebOS #47). 1.6.1 and older had it there, so it is lifted.
 STUB=$KEEP/stub
-BLOCK='admanager adoverlay-service acr2 sportsalarm'
+BLOCK='adoverlay-service acr2 sportsalarm'
 UNITS='remotelogger service-logger contentminer nudge'
 ADS='eic.ads.lgtvcommon.com nl.ad.lgsmartad.com nl.info.lgsmartad.com'
 clean() {
   if [ "$1" = undo ]; then
-    for b in $BLOCK; do grep -q " /usr/sbin/$b " /proc/mounts && umount /usr/sbin/$b; done
-    grep -q ' /etc/hosts ' /proc/mounts && umount /etc/hosts
+    for b in $BLOCK admanager; do grep -q " /usr/sbin/$b " /proc/mounts && umount /usr/sbin/$b; done
+    # Only the copy made here: the Homebrew Channel's block on LG's updates is a mount in the same place (cleanyourtv-WebOS #87).
+    [ /etc/hosts -ef /tmp/afnon-hosts ] && umount /etc/hosts
     for u in $UNITS; do systemctl --no-block start $u.service >/dev/null 2>&1; done
     return 0
   fi
   [ -f $KEEP/no-debloat ] && return 0
   printf '#!/bin/sh\nexit 0\n' > $STUB; chmod 755 $STUB
+  cmp -s /usr/sbin/admanager $STUB && umount /usr/sbin/admanager
   for b in $BLOCK; do
     [ -f /usr/sbin/$b ] || continue
     grep -q " /usr/sbin/$b " /proc/mounts || mount --bind $STUB /usr/sbin/$b

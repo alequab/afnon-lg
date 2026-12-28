@@ -77,7 +77,7 @@
 - **العربية والإنجليزية والإندونيسية،** بالأرقام التي تختارها.
 - **الشاشة الرئيسية للتلفاز:** زر Home يفتح المشغّل بدل شريط LG، والضغط على «رجوع» في الرئيسية يعرض التطبيقات
   المفتوحة لإغلاقها واحدًا واحدًا أو كلها.
-- **إيقاف إعلانات LG وتتبّعها:** ما دام المشغّل هو الشاشة الرئيسية لا تعمل خدمات إعلانات LG ولا تتبّع المشاهدة
+- **إيقاف إعلانات LG وتتبّعها:** ما دام المشغّل هو الشاشة الرئيسية تُحجب إعلانات LG، ولا يعمل تتبّع المشاهدة
   (LivePlus) ولا سجلات الإرسال ولا الاقتراحات، فتتوفر ذاكرة أكثر للتلفاز. كل ذلك في الذاكرة فقط، وإعادة التشغيل بدون
   البرنامج النصي للإقلاع تعيد التلفاز كما كان.
 - **لا حسابات ولا إعلانات ولا تتبّع.**
@@ -210,7 +210,7 @@ Works on LG TVs with webOS 5 or newer, **rooted** with [Homebrew Channel](https:
   a city in the United States.
 - **The TV's Home:** the Home key opens the launcher (no LG bar), and Back on Home lists the open apps to close
   them, one or all.
-- **LG's ads and tracking off:** while the launcher is Home, LG's ad services, viewing tracking (LivePlus),
+- **LG's ads and tracking off:** while the launcher is Home, LG's ads are blocked, and viewing tracking (LivePlus),
   telemetry logs and suggestions don't run, which also frees memory on these small TVs.
 - **Updates when you choose:** Home shows a new version and what is in it; it installs on OK, or by itself if you
   turn that on. From this repository's releases.
@@ -235,14 +235,14 @@ webOS doesn't let an app become the Home screen or list other apps, so a small b
 5. Makes the launcher the TV's Home. LG's Home on webOS 5 is a native program (`/usr/bin/com.webos.app.home`); a
    small stand-in script is bind-mounted over it, so whenever the TV opens Home (the Home key, the end of an app)
    the stand-in opens the launcher. If the stand-in isn't running within 30 s, LG's Home comes back by itself.
-6. While the launcher is Home, a minute after boot: do-nothing stubs are bind-mounted over `admanager`,
-   `adoverlay-service`, `acr2` (LivePlus) and `sportsalarm`; `remotelogger`, `service-logger`, `contentminer` and
-   `nudge` are stopped; and LG's ad servers, with those of the TV's own LG services country, go to 127.0.0.1 in a
-   RAM copy of `/etc/hosts`. LG's own Home needs the
-   ad services, so giving Home back to LG lifts this first.
+6. While the launcher is Home, a minute after boot: do-nothing stubs are bind-mounted over `adoverlay-service`,
+   `acr2` (LivePlus) and `sportsalarm`; `remotelogger`, `service-logger`, `contentminer` and `nudge` are stopped; and
+   LG's ad servers, with those of the TV's own LG services country, go to 127.0.0.1 in a RAM copy of `/etc/hosts`.
+   `admanager` keeps running, because HBO Max and Disney+ wait for it as they open. LG's own Home needs the ad
+   services, so giving Home back to LG lifts this first.
 
 Steps 5 and 6 are mounts in RAM: nothing on the TV's disk changes, and a restart without the boot script (or
-Homebrew Channel's failsafe mode) leaves the TV as it was. The idea and the list of services come from
+Homebrew Channel's failsafe mode) leaves the TV as it was. The idea, the list of services and several fixes come from
 [lasharor/cleanyourtv-WebOS](https://github.com/lasharor/cleanyourtv-WebOS) (MIT); the code here is this
 project's own. On the TV's root shell:
 
